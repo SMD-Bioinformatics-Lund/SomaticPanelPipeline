@@ -46,8 +46,8 @@ workflow SPP_CREATE_SNVPON {
         ch_mapped.bam_umi,
         beds,
         CHECK_INPUT.out.meta,
-        Channel.of(tuple(1,2)),
-        Channel.of(tuple(1,2))
+        Channel.empty(),
+        Channel.empty()
     )
     .set { ch_vcf }
     ch_versions = ch_versions.mix(ch_vcf.versions)
