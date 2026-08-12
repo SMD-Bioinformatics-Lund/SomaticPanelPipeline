@@ -382,7 +382,7 @@ process DNASCOPE {
     tag "$group"
 
     input:
-        tuple val(group), val(meta), file(bam), file(bais), file(bqsr)
+        tuple val(group), val(meta), file(bam), file(bais)
 
     output:
         tuple val(group), val(meta), path("*vcf.gz"), path("*vcf.gz.tbi"), emit: normal_germline
