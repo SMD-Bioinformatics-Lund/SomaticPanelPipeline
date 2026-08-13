@@ -395,7 +395,6 @@ process DNASCOPE {
         sentieon driver $args \\
             -i $bam \\
             --interval ${params.regions_bed} \\
-            -q $bqsr \\
             --algo DNAscope \\
             ${meta.id}.dnascope.vcf.gz
         """
