@@ -380,6 +380,8 @@ process FILTER_TNSCOPE {
 process DNASCOPE {
     label "process_medium"
     tag "$group"
+    label 'scratch'
+    label 'stage'
 
     input:
         tuple val(group), val(meta), file(bam), file(bais)

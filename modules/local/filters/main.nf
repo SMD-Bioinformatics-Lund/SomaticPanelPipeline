@@ -744,6 +744,8 @@ process POST_ANNOTATION_FILTERS {
 process CAP_PHRED_UMI_BAM {
     label 'process_medium'
     tag "${meta.id}"
+    label 'scratch'
+    label 'stage'
 
     input:
         tuple val(group), val(meta), path(bam), path(bai)
