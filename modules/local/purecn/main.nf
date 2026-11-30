@@ -231,7 +231,7 @@ process PURECN_CNLOH_GENS {
     output:
         tuple val(group), val(meta), file("${meta.id}_informative_cnloh_snp.tsv"),                          emit: purecn_cnloh_snp
         tuple val(group), val(meta), file("${meta.id}_purecn_cnloh_gens.tsv"),                              emit: purecn_cnloh_gens
-        tuple val(group), val(meta), file("${meta.id}_baf_purecn_cnlohseg.png"),                            emit: purecn_cnloh_baf_plot, optional: true
+        tuple val(group), val(meta), file("${meta.id}_chr*_CNLOH_BAF.png"),                                 emit: purecn_cnloh_baf_plot, optional: true
         tuple val(group), val(meta), file("${meta.id}_cnloh_coyote.json"),                                  emit: purecn_cnloh_coyote_json
         path "versions.yml",                                                                                emit: versions
 
