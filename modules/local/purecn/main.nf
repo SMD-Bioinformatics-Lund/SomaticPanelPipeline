@@ -76,21 +76,21 @@ process PURECN_COVERAGE {
         tuple val(group), val(meta), path(tumor_bam), path(tumor_bai)
     
     output:
-        tuple val(group), val(meta), path(params.purecn_skip_gc_norm
-            ? "${meta.id}.*_coverage.txt.gz"
-            : "${meta.id}.*_coverage_loess.txt.gz"),                         emit: tumor_cov
-        path "versions.yml",                                                 emit: versions
+        tuple val(group), val(meta), path("${meta.id}.*${cov_suffix}.txt.gz"),        emit: tumor_cov
+        path "versions.yml",                                                          emit: versions
 
     when:
         task.ext.when == null || task.ext.when
 
     script:
+        cov_suffix     = params.purecn_skip_gc_norm ? '_coverage' : '_coverage_loess'
         def gc_norm_option = params.purecn_skip_gc_norm ? '--skip-gc-norm' : ''
     
         """
         Rscript /usr/local/lib/R/site-library/PureCN/extdata/Coverage.R \\
             --bam ${tumor_bam} \\
-            --intervals ${params.purecn_intervals} ${gc_norm_option}
+            --intervals ${params.purecn_intervals} ${gc_norm_option} \\
+            --out-dir .
         
         
         cat <<-END_VERSIONS > versions.yml
@@ -100,8 +100,9 @@ process PURECN_COVERAGE {
         """
 
     stub:
+        cov_suffix = params.purecn_skip_gc_norm ? '_coverage' : '_coverage_loess'
         """
-        touch ${meta.id}.T.bwa.umi.sort_coverage${params.purecn_skip_gc_norm ? '' : '_loess'}.txt.gz
+        touch ${meta.id}.T.bwa.umi.sort${cov_suffix}.txt.gz
 
         cat <<-END_VERSIONS > versions.yml
         "${task.process}":
