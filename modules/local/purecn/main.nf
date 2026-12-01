@@ -121,10 +121,10 @@ process PURECN_CALL {
         tuple val(group), path(purecn_vcf), path(purecn_tbi), val(meta), path(tumor_cov)
     
     output:
+        tuple val(group), val(meta), path("${meta.id}.csv"),                                emit: purecn_purity
         tuple val(group), val(meta), path("${meta.id}_loh.csv"),                            emit: purecn_loh_raw_calls
         tuple val(group), val(meta), path("${meta.id}_purecn_snv_posteriors.tsv"),          emit: purecn_snv_posteriors
         tuple val(group), val(meta), path("${meta.id}.log"),                                emit: purecn_log
-        tuple val(group), val(meta), path("${meta.id}.rds"),                                emit: purecn_rds
         path "versions.yml",                                                                emit: versions
     
     when:
@@ -161,7 +161,7 @@ process PURECN_CALL {
             quote=FALSE,
             row.names=FALSE
             )
-        ' \\
+        ' \\ 
         ${meta.id}.rds \\
         ${meta.id}_purecn_snv_posteriors.tsv
 
@@ -173,10 +173,10 @@ process PURECN_CALL {
 
     stub:
         """
+        touch ${meta.id}.csv
         touch ${meta.id}_loh.csv
         touch ${meta.id}_purecn_snv_posteriors.tsv
         touch ${meta.id}.log
-        touch ${meta.id}.rds
         cat <<-END_VERSIONS > versions.yml
         "${task.process}":
             purecn: \$(Rscript -e 'cat(as.character(packageVersion("PureCN")))')
@@ -190,7 +190,7 @@ process PURECN_LOH_EXTRACT {
     tag "${meta.id}"
     
     input:
-        tuple val(group), val(meta), path(purecn_loh_raw_calls), path(purecn_log), path(purecn_rds)
+        tuple val(group), val(meta), path(purecn_log), path(purecn_purity), path(purecn_loh_raw_calls)
     
     output:
         tuple val(group), val(meta), file("${meta.id}_purecn_loh_filtered.csv"),            emit: purecn_loh_filtered
@@ -204,7 +204,7 @@ process PURECN_LOH_EXTRACT {
         """
         filter_purecn_loh_output.py \\
             -l ${purecn_log} \\
-            -p ${purecn_rds} \\
+            -p ${purecn_purity} \\
             -i ${purecn_loh_raw_calls} \\
             --snp_threshold ${snp_threshold} \\
             -o ${meta.id}_purecn_loh_filtered.csv

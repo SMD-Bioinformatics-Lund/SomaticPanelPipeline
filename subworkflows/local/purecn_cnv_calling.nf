@@ -34,20 +34,23 @@ workflow PURECN {
                 .join(PURECN_COVERAGE.out.tumor_cov)
                 // -> [group, vcf, tbi, meta_tumor, cov]
             ch_call_input.view()
-            
+
             PURECN_CALL ( ch_call_input)
             ch_versions = ch_versions.mix(PURECN_CALL.out.versions)
 
-            ch_loh_extract_input = PURECN_CALL.out.purecn_loh_raw_calls
-                .join(PURECN_CALL.out.purecn_log, by:[0,1])
-                .join(PURECN_CALL.out.purecn_rds, by:[0,1])
-                // -> [group, meta, loh_raw, log, rds]
+            ch_loh_extract_input = PURECN_CALL.out.PURECN_CALL.out.purecn_log
+                .join(PURECN_CALL.out.purecn_purity, by:[0,1])
+                .join(PURECN_CALL.out.purecn_loh_raw_calls, by:[0,1])
+                // -> [group, meta, log, csv, loh_raw]
 
             PURECN_LOH_EXTRACT ( ch_loh_extract_input )
             ch_versions = ch_versions.mix(PURECN_LOH_EXTRACT.out.versions)
 
             ch_gens_input = PURECN_LOH_EXTRACT.out.purecn_loh_filtered
                 .join(PURECN_CALL.out.purecn_snv_posteriors, by:[0,1])
+                .filter { group, meta, loh_filtered, posteriors ->
+                    loh_filtered.countLines() > 1     // more than the header
+                }
                 // -> [group, meta, loh_filtered, posteriors]
 
             PURECN_CNLOH_GENS ( ch_gens_input)

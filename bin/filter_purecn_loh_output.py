@@ -49,6 +49,13 @@ def parse_args():
         required=True
     )
 
+    parser.add_argument(
+    '--snp_threshold',
+    type=int,
+    help='Minimum number of SNPs required to retain an LOH call',
+    default=10
+    )
+
     return parser.parse_args()
 
 def main():
@@ -105,7 +112,7 @@ def main():
                     delta_maf = round(abs(float(maf_exp) - float(maf_obs)), 3)
                     
                 # Keep relevant LOH calls
-                if loh_type != "" and loh_type != "NA" and minor_flag == "FALSE" and int(snps) >= 10:
+                if loh_type != "" and loh_type != "NA" and minor_flag == "FALSE" and int(snps) >= args.snp_threshold:
                         loh_filt.write(line.strip() + f",{delta_maf},{snp_per_mb},{purity},{warning}\n")
 
 if __name__ == "__main__":
