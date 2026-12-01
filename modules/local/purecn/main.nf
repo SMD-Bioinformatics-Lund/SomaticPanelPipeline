@@ -114,7 +114,7 @@ process PURECN_COVERAGE {
 
 
 process PURECN_CALL {
-    label "process_single"
+    label "process_medium"
     tag "${meta.id}"
     
     input:
@@ -138,7 +138,7 @@ process PURECN_CALL {
         export HOME="\$PWD"
         export R_CACHE_ROOTPATH="\$PWD/.Rcache"
         mkdir -p "\$R_CACHE_ROOTPATH"
-        
+
         Rscript /usr/local/lib/R/site-library/PureCN/extdata/PureCN.R \\
             --out . \\
             --tumor ${tumor_cov} \\
