@@ -111,8 +111,11 @@ def main():
             loh_type = row["type"].strip()
 
             snp = int(row["num.snps"])
-            delta_maf = float(row["delta_maf"])
-            snp_per_mb = float(row["snp_per_mb"])
+            delta_maf = row["delta_maf"].strip()
+            delta_maf = "NA" if delta_maf in ("", "NA", "NaN", "nan") else float(delta_maf)
+
+            snp_per_mb = row["snp_per_mb"].strip()
+            snp_per_mb = "NA" if snp_per_mb in ("", "NA", "NaN", "nan") else float(snp_per_mb)
 
             # Purity is numeric 
             purity = float(row["purity_purecn"])
