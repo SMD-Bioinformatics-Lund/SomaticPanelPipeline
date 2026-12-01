@@ -134,6 +134,11 @@ process PURECN_CALL {
         def args = task.ext.args ?: ''
 
         """
+        # --no-home in runOptions config means ~ doesn't exist; R.cache (needed by package PSCBS) must write somewhere:
+        export HOME="\$PWD"
+        export R_CACHE_ROOTPATH="\$PWD/.Rcache"
+        mkdir -p "\$R_CACHE_ROOTPATH"
+        
         Rscript /usr/local/lib/R/site-library/PureCN/extdata/PureCN.R \\
             --out . \\
             --tumor ${tumor_cov} \\
@@ -161,7 +166,7 @@ process PURECN_CALL {
         ${meta.id}_purecn_snv_posteriors.tsv
 
         cat <<-END_VERSIONS > versions.yml
-            "${task.process}":
+        "${task.process}":
             purecn: \$(Rscript -e 'cat(as.character(packageVersion("PureCN")))')
         END_VERSIONS
         """
@@ -173,7 +178,7 @@ process PURECN_CALL {
         touch ${meta.id}.log
         touch ${meta.id}.rds
         cat <<-END_VERSIONS > versions.yml
-            "${task.process}":
+        "${task.process}":
             purecn: \$(Rscript -e 'cat(as.character(packageVersion("PureCN")))')
         END_VERSIONS
         """
