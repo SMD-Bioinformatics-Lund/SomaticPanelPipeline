@@ -1,11 +1,16 @@
 #!/usr/bin/env python3
 
 """
+2026-12-01
 Description:
-This script extracts informative SNPs from a posterior file based on LOH (Loss of Heterozygosity) regions provided in an input file (*_purecn_loh_filtered.csv).
-These extracted SNPs are the ones used by PureCN for making LOH calls. For those extracted SNPs, a plot is generated for each chromosomes,
-for the corresponding observed allele ratio (MAF) (or also called BAF).
-The script also generates a bed files for GENS import for these CN_LOH calls.
+This script extracts informative SNPs from a posterior file based on LOH (Loss of Heterozygosity) regions provided 
+in an input file (*_purecn_loh_filtered.csv).
+These extracted SNPs are the ones used by PureCN for making LOH calls. 
+For each CN-LOH segment, a separate plot is generated showing the observed allele ratio (MAF, also called BAF) of the 
+informative SNPs located within that segment. 
+Each plot displays the corresponding genomic coordinates and highlights the CN-LOH region.
+
+The script also generates a tsv file for GENS import for these CN_LOH calls and Coyote json.
 
 Inputs:
 1. --input_loh: A TSV file containing LOH calls with columns for chromosome, start, end, and LOH type.
@@ -14,7 +19,8 @@ Inputs:
 Outputs:
 --out_snp: A CSV file containing SNPs that meet the filtering criteria and fall within the specified CN_LOH regions.
 --out_gens (-o2) A TSV file for GENS visualization of the Copy Neutral LOH events (CN-LOH).
-- Optional plot for each chromosome showing the B-allele frequency (BAF) for the extracted SNPs if CN_LOH calls are present (_baf_purecn_cnlohseg.png)
+- Optional plot for each CN_LOH event showing the B-allele frequency (BAF) for the extracted SNPs 
+({sample_id}_chr_{chromosome}_{seg_start}_{seg_end}_CNLOH_BAF.png)
 --out_coyote (-o3) A JSON file for Coyote visualization of the Copy Neutral LOH events (CN-LOH).
 
 Usage Example:
@@ -80,7 +86,8 @@ def main():
     args = parse_args()
 
     # dictionary to collect LOH calls
-    cnloh_regions = {} 
+    cnloh_regions = {}
+    
 # ------------------------------------------------------------
 # Generate the gens_tsv file with the CN-LOH segment
 # for GENS visualization (violet segment)
@@ -218,125 +225,122 @@ def main():
     sample_id = os.path.basename(args.out_snp).replace("_informative_cnloh_snp.tsv", "")
 
     # Make one plot for each chromosome
-    for chromosome, data in informative_snps.groupby("chr"):
+    for chromosome, chr_data in informative_snps.groupby("chr"):
 
-        plt.figure(figsize=(14, 6))
+        # cnloh_regions keys are strings, pandas may have parsed chr as int
+        segs = cnloh_regions.get(str(chromosome), [])
+        if not segs:
+            continue
+        print(
+            "PURECN analysis - plotting BAF for CN-LOH events\n"
+            "GENERATING PLOTS FOR FOLLOWING EVENT(S):\n"
+            "CHROMOSOME:", chromosome, " - SEGMENTS:", segs, flush=True)
 
-        # plot BAF
-        plt.scatter(
-            data["start"], 
-            data["AR"], 
-            facecolors="hotpink", 
-            label="BAF"
+        for event_number, (seg_start, seg_end) in enumerate(segs, start=1):
+
+            # Keep only SNPs within the current CN-LOH event
+            event_data = chr_data[
+                (chr_data["start"] >= seg_start) &
+                (chr_data["start"] <= seg_end)
+            ]
+
+            fig, ax = plt.subplots(figsize=(14, 6))
+
+            # Set X-axis limits to the current CN-LOH event / 5% margin around CN_LOH event
+            pad = (seg_end - seg_start) * 0.03
+            ax.set_xlim(seg_start - pad, seg_end + pad)
+
+            # Shade each CN-LOH segment
+            ax.axvspan(
+                seg_start, seg_end,
+                facecolor="turquoise",
+                alpha=0.30,
+                edgecolor="teal",
+                linewidth=1.0,
+                zorder=0.5,
+                label="CN-LOH segment"
             )
-        
-        # plot BAF adjusted for mapping biais
-        plt.scatter(
-            data["start"], 
-            data["AR.ADJUSTED"], 
-            facecolors="darkgreen", 
-            label="BAF(mapping-biais adjusted)"
+            ax.axvline(
+                seg_start, color="purple", linestyle=":", linewidth=1.5, zorder=2)
+            ax.axvline(
+                seg_end, color="purple", linestyle=":", linewidth=1.5, zorder=2
             )
 
-        # add a horizontal line at 0.5
-        plt.axhline(
-            0.5, 
-            linestyle="--")
-
-        # Labels and title
-        plt.xlabel(
-            f"Genomic position",
-            fontsize=14
-            )
-        
-        plt.ylabel(
-            "B-allele frequency",
-            fontsize=14
-            )
-        
-        plt.title(
-            f"B-allele frequency — chromosome {chromosome}",
-            fontsize=16
-            )
-
-        # Get current axes
-        ax = plt.gca()
-
-        # -------------------------
-        # X-axis
-        # -------------------------
-
-        # Major ticks every 10 Mb
-        ax.xaxis.set_major_locator(
-            MultipleLocator(1e7)
-            )
-        
-        # Minor ticks every 1 Mb
-        ax.xaxis.set_minor_locator(
-            MultipleLocator(1e6)
-            )
-        
-        # Format major tick labels as Mb
-        ax.xaxis.set_major_formatter(
-            FuncFormatter(
-                lambda x, 
-                pos: f"{x/1e6:.0f} Mb"
+            # plot BAF
+            ax.scatter(
+                event_data["start"], 
+                event_data["AR"], 
+                facecolors="hotpink", 
+                label="BAF",
+                zorder=3
                 )
+            
+            # plot BAF adjusted for mapping bias
+            ax.scatter(
+                event_data["start"], 
+                event_data["AR.ADJUSTED"], 
+                facecolors="darkgreen", 
+                label="BAF(mapping-bias adjusted)",
+                zorder=3
                 )
-        # Make major and minor ticks visually distinct
-        ax.tick_params(
-            axis="x",
-            which="major",
-            length=7
-        )
 
-        ax.tick_params(
-            axis="x",
-            which="minor",
-            length=4
-        )
+            # add a horizontal line at 0.5
+            ax.axhline(
+                0.5, 
+                linestyle="--",
+                zorder=2
+                )
 
-        # -------------------------
-        # Y-axis
-        # -------------------------
-        # Major ticks every 0.2
-        ax.yaxis.set_major_locator(
-            MultipleLocator(0.2)
-        )
+            # Add vertical margins to avoid clipping dots
+            ax.set_ylim(-0.05, 1.05)
 
-        # Minor ticks every 0.1
-        ax.yaxis.set_minor_locator(
-            MultipleLocator(0.1)
-        )
+            # Labels
+            ax.set_xlabel("Genomic position", fontsize=14)
+            ax.set_ylabel("B-allele frequency", fontsize=14)
 
-        # Y-axis tick sizes
-        ax.tick_params(
-            axis="y",
-            which="major",
-            length=7
-        )
-
-        ax.tick_params(
-            axis="y",
-            which="minor",
-            length=4
-        )
-
-        # Grid
-        plt.grid(
-            True,
-            alpha=0.3)
-        
-        plt.legend()
-
-        # Save the plot
-        plt.savefig(
-            f"{sample_id}_chr_{chromosome}_{int(start)}_{int(end)}_CNLOH_BAF.png", 
-            dpi=300, 
-            bbox_inches="tight"
+            # Figure-level title, with reserved space so it is not clipped
+            fig.suptitle(
+                f"{sample_id} — CN-LOH — Chromosome {chromosome} "
+                f"({seg_start/1e6:.1f}–{seg_end/1e6:.1f} Mb)",
+                fontsize=16,
+                y=0.99
             )
-        # Close the figure before creating the next one
-        plt.close()
+
+            # X-axis: major ticks every 5 Mb, minor ticks every 1 Mb
+            ax.xaxis.set_major_locator(MultipleLocator(5e6))
+            ax.xaxis.set_minor_locator(MultipleLocator(1e6))
+
+            ax.xaxis.set_major_formatter(
+                FuncFormatter(lambda x, pos: f"{x/1e6:.0f} Mb")
+            )
+            ax.tick_params(axis="x", which="major", length=7)
+            ax.tick_params(axis="x", which="minor", length=4)
+
+            # Y-axis
+            ax.yaxis.set_major_locator(MultipleLocator(0.2))
+            ax.yaxis.set_minor_locator(MultipleLocator(0.1))
+            ax.tick_params(axis="y", which="major", length=7)
+            ax.tick_params(axis="y", which="minor", length=4)
+
+            # Grid and legend
+            ax.grid(True, alpha=0.3)
+            ax.legend()
+
+            # Reserve space for the title
+            fig.tight_layout(rect=[0, 0, 1, 0.94])
+
+            # Save the plot
+            output_png = (
+                f"{sample_id}_chr_{chromosome}_event{event_number}_"
+                f"{int(seg_start)}_{int(seg_end)}_CNLOH_BAF.png"
+            )
+
+            fig.savefig(
+                output_png,
+                dpi=300,
+                bbox_inches="tight"
+            )
+            plt.close(fig)
 
 if __name__ == "__main__": 
-    main()
+    main() 
