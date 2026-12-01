@@ -149,21 +149,7 @@ process PURECN_CALL {
             --mapping-bias-file ${params.purecn_mapping_bias} \\
             $args
         
-        Rscript -e '
-        args <- commandArgs(trailingOnly=TRUE)
-        res <- readRDS(args[1])
-        id <- 1
-        bm <- res\$results[[id]]\$SNV.posterior\$posteriors
-        write.table(
-            bm, 
-            args[2],
-            sep="\\t",
-            quote=FALSE,
-            row.names=FALSE
-            )
-        ' \\ 
-        ${meta.id}.rds \\
-        ${meta.id}_purecn_snv_posteriors.tsv
+        purecn_posteriors.R ${meta.id}.rds ${meta.id}_purecn_snv_posteriors.tsv
 
         cat <<-END_VERSIONS > versions.yml
         "${task.process}":
