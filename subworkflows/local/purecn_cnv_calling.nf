@@ -38,7 +38,7 @@ workflow PURECN {
             PURECN_CALL ( ch_call_input)
             ch_versions = ch_versions.mix(PURECN_CALL.out.versions)
 
-            ch_loh_extract_input = PURECN_CALL.out.PURECN_CALL.out.purecn_log
+            ch_loh_extract_input = PURECN_CALL.out.purecn_log
                 .join(PURECN_CALL.out.purecn_purity, by:[0,1])
                 .join(PURECN_CALL.out.purecn_loh_raw_calls, by:[0,1])
                 // -> [group, meta, log, csv, loh_raw]
