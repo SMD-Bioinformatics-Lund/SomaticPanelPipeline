@@ -33,7 +33,6 @@ workflow PURECN {
                 .map { group, meta, vcf, tbi -> tuple(group, vcf, tbi) }
                 .join(PURECN_COVERAGE.out.tumor_cov)
                 // -> [group, vcf, tbi, meta_tumor, cov]
-            ch_call_input.view()
 
             PURECN_CALL ( ch_call_input)
             ch_versions = ch_versions.mix(PURECN_CALL.out.versions)
