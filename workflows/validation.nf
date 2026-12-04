@@ -10,8 +10,6 @@ include { SNV_CALLING                   } from '../subworkflows/local/snv_callin
 include { SNV_ANNOTATE                  } from '../subworkflows/local/snv_annotate'
 include { SNV_VALIDATE                  } from '../subworkflows/local/snv_validate'
 
-params.paired = csv.countLines() > 2 ? true : false
-
 workflow VALIDATION {
     csv = file(params.csv)
     ch_versions = channel.empty()
@@ -41,17 +39,14 @@ workflow VALIDATION {
 
     BAM_QC (
         ch_mapped.bam_umi,
-        ch_mapped.bam_dedup,
         ch_mapped.dedup_metrics
     )
     .set { ch_qc }
     ch_versions = ch_versions.mix(ch_qc.versions)
 
     SNV_CALLING ( 
-        ch_mapped.bam_umi.groupTuple(),
-        ch_mapped.bam_dedup,
+        ch_mapped.bam_umi,
         beds,
-        CHECK_INPUT.out.meta,
         ch_qc.melt_qc,
         ch_qc.dedup_bam_is_metrics.groupTuple(),
     )
@@ -60,8 +55,7 @@ workflow VALIDATION {
 
     SNV_ANNOTATE (
         ch_vcf.agg_vcf,
-        ch_vcf.concat_vcfs,
-        CHECK_INPUT.out.meta
+        ch_vcf.concat_vcfs
     )
     .set { ch_vcf_anno }
     ch_versions = ch_versions.mix(ch_vcf_anno.versions)

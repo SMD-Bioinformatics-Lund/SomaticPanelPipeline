@@ -228,33 +228,6 @@ process SENTIEON_QC {
         """
 }
 
-process SENTIEON_QC_TO_CDM {
-    label 'process_low'
-
-    tag "${meta.id}"
-
-    input:
-        tuple val(group), val(meta), file(qc_files), file(cov_sample_summary), file(dedup)
-
-    output:
-        tuple val(group), val(meta), file("*_${meta.type}.QC"),                        emit: qc_cdm
-
-    when:
-        task.ext.when == null || task.ext.when
-
-    script:
-        def prefix  = task.ext.prefix   ?: "${meta.id}"
-        """
-        qc_sentieon.pl ${meta.id}_${meta.type} panel > ${prefix}_${meta.type}.QC
-        """
-
-    stub:
-        def prefix  = task.ext.prefix   ?: "${meta.id}"
-        """
-        touch ${prefix}_${meta.type}.QC
-        """
-}
-
 process TNSCOPE {
     label "process_medium"
     tag "$group"
@@ -264,7 +237,7 @@ process TNSCOPE {
         each file(bed)
 
     output:
-        tuple val(group), val(meta), file("tnscope_${bed}.vcf.raw.merged.clean"),        emit: vcfparts_tnscope
+        tuple val(group), val(meta), val("tnscope"), file("tnscope_${bed}.vcf.raw.merged.clean"),        emit: vcfparts_tnscope
         path "versions.yml",                                                             emit: versions
 
     when:
@@ -325,86 +298,44 @@ process TNSCOPE {
         """
 }
 
-process FILTER_TNSCOPE {
+process DNASCOPE {
     label "process_medium"
     tag "$group"
 
     input:
-        tuple val(group), val(meta), file(vcf)
+        tuple val(group), val(meta), file(bam), file(bai)
 
     output:
-        tuple val("tnscope"), val(group), file("*.vcf"),                emit: vcfparts_tnscope_filtered
-        path "versions.yml",                                            emit: versions
+        tuple val(group), val(meta), file("*.vcf.gz"), file("*.vcf.gz.tbi"), emit: normal_germline
+        path "versions.yml",                                                emit: versions
 
     when:
         task.ext.when == null || task.ext.when
 
     script:
-        def args    = task.ext.args     ?: ''
-        def args2   = task.ext.args2    ?: ''
-
-        if( meta.id.size() >= 2 ) {
-            tumor_idx = meta.type.findIndexOf{ it == 'tumor' || it == 'T' }
-            normal_idx = meta.type.findIndexOf{ it == 'normal' || it == 'N' }
-            """
-            filter_tnscope_somatic.pl $vcf ${meta.id[tumor_idx]} ${meta.id[normal_idx]} > ${vcf}.vcf
-
-            cat <<-END_VERSIONS > versions.yml
-            "${task.process}":
-                sentieon: \$(echo \$(sentieon driver --version 2>&1) | sed -e "s/sentieon-genomics-//g")
-            END_VERSIONS
-            """
-        }
-        else if( meta.id.size() == 1 ) {
-            """
-            filter_tnscope_unpaired.pl $vcf > ${vcf}.vcf
-
-            cat <<-END_VERSIONS > versions.yml
-            "${task.process}":
-                sentieon: \$(echo \$(sentieon driver --version 2>&1) | sed -e "s/sentieon-genomics-//g")
-            END_VERSIONS
-            """ 
-        }
-
-    stub:
+        def args = task.ext.args ?: ''
         """
-        touch ${vcf}.vcf
+        sentieon driver $args \\
+            -i $bam \\
+            --interval ${params.regions_bed} \\
+            --algo DNAscope \\
+            ${meta.id}.dnascope.vcf.gz
 
         cat <<-END_VERSIONS > versions.yml
         "${task.process}":
             sentieon: \$(echo \$(sentieon driver --version 2>&1) | sed -e "s/sentieon-genomics-//g")
         END_VERSIONS
         """
-}
-
-process DNASCOPE {
-    label "process_medium"
-    tag "$group"
-
-    input:
-        tuple val(group), val(meta), file(bam), file(bais), file(bqsr)
-
-    output:
-        tuple val(group), val(meta), path("*vcf.gz"), path("*vcf.gz.tbi"), emit: normal_germline
-
-    script:
-        def args    = task.ext.args     ?: ''
-        def args2   = task.ext.args2    ?: ''
-
-        """
-        sentieon driver $args \\
-            -i $bam \\
-            --interval ${params.regions_bed} \\
-            -q $bqsr \\
-            --algo DNAscope \\
-            ${meta.id}.dnascope.vcf.gz
-        """
 
     stub:
-
         """
         touch ${meta.id}.dnascope.vcf.gz
         touch ${meta.id}.dnascope.vcf.gz.tbi
+
+        cat <<-END_VERSIONS > versions.yml
+        "${task.process}":
+            sentieon: \$(echo \$(sentieon driver --version 2>&1) | sed -e "s/sentieon-genomics-//g")
+        END_VERSIONS
         """
 }
 
