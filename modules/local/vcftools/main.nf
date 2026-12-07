@@ -25,9 +25,9 @@ process VCF_CONCAT {
         """
 
     stub:
-        def prefix = task.ext.prefix ?: "${group}"
+        def prefix = task.ext.prefix ?: "${vc}"
         """
-        touch ${prefix}_${vc}_bcftools.vcf.gz
+        touch "${prefix}.concat.vcf"
 
         cat <<-END_VERSIONS > versions.yml
         "${task.process}":
