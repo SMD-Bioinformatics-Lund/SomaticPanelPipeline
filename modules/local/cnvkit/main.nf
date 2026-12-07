@@ -65,11 +65,11 @@ process CNVKIT_BATCH {
         task.ext.when == null || task.ext.when
 
     script:
-        def args    = task.ext.args   ?: ''
+        def referencePath = reference instanceof Map ? reference[meta.method] : reference
         def prefix  = task.ext.prefix ?: "${group}.${meta.id}"
 
         """
-        cnvkit.py batch $bam -r $reference -d results/
+        cnvkit.py batch $bam -r "$referencePath" -d results/
         cp results/*sort.cnr ${prefix}.${part}.cnr
         cp results/*sort.cns ${prefix}.${part}.cns
 
