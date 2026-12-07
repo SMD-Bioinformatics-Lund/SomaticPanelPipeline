@@ -228,33 +228,6 @@ process SENTIEON_QC {
         """
 }
 
-process SENTIEON_QC_TO_CDM {
-    label 'process_low'
-
-    tag "${meta.id}"
-
-    input:
-        tuple val(group), val(meta), file(qc_files), file(cov_sample_summary), file(dedup)
-
-    output:
-        tuple val(group), val(meta), file("*_${meta.type}.QC"),                        emit: qc_cdm
-
-    when:
-        task.ext.when == null || task.ext.when
-
-    script:
-        def prefix  = task.ext.prefix   ?: "${meta.id}"
-        """
-        qc_sentieon.pl ${meta.id}_${meta.type} panel > ${prefix}_${meta.type}.QC
-        """
-
-    stub:
-        def prefix  = task.ext.prefix   ?: "${meta.id}"
-        """
-        touch ${prefix}_${meta.type}.QC
-        """
-}
-
 process TNSCOPE {
     label "process_medium"
     tag "$group"
@@ -264,7 +237,7 @@ process TNSCOPE {
         each file(bed)
 
     output:
-        tuple val(group), val(meta), file("tnscope_${bed}.vcf.raw.merged.clean"),        emit: vcfparts_tnscope
+        tuple val(group), val(meta), val("tnscope"), file("tnscope_${bed}.vcf.raw.merged.clean"),        emit: vcfparts_tnscope
         path "versions.yml",                                                             emit: versions
 
     when:
@@ -325,21 +298,22 @@ process TNSCOPE {
         """
 }
 
-process FILTER_TNSCOPE {
+process DNASCOPE {
     label "process_medium"
     tag "$group"
 
     input:
-        tuple val(group), val(meta), file(vcf)
+        tuple val(group), val(meta), file(bam), file(bai)
 
     output:
-        tuple val("tnscope"), val(group), file("*.vcf"),                emit: vcfparts_tnscope_filtered
-        path "versions.yml",                                            emit: versions
+        tuple val(group), val(meta), file("*.vcf.gz"), file("*.vcf.gz.tbi"), emit: normal_germline
+        path "versions.yml",                                                emit: versions
 
     when:
         task.ext.when == null || task.ext.when
 
     script:
+<<<<<<< HEAD
         def args    = task.ext.args     ?: ''
         def args2   = task.ext.args2    ?: ''
 
@@ -393,19 +367,31 @@ process DNASCOPE {
         def args    = task.ext.args     ?: ''
         def args2   = task.ext.args2    ?: ''
 
+=======
+        def args = task.ext.args ?: ''
+>>>>>>> c36e03f350307af26f491b8d663d7a008aebab78
         """
         sentieon driver $args \\
             -i $bam \\
             --interval ${params.regions_bed} \\
             --algo DNAscope \\
             ${meta.id}.dnascope.vcf.gz
+
+        cat <<-END_VERSIONS > versions.yml
+        "${task.process}":
+            sentieon: \$(echo \$(sentieon driver --version 2>&1) | sed -e "s/sentieon-genomics-//g")
+        END_VERSIONS
         """
 
     stub:
-
         """
         touch ${meta.id}.dnascope.vcf.gz
         touch ${meta.id}.dnascope.vcf.gz.tbi
+
+        cat <<-END_VERSIONS > versions.yml
+        "${task.process}":
+            sentieon: \$(echo \$(sentieon driver --version 2>&1) | sed -e "s/sentieon-genomics-//g")
+        END_VERSIONS
         """
 }
 
