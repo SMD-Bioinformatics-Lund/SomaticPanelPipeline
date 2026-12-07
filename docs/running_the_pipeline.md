@@ -70,3 +70,11 @@ Note that the profile hg38 needs to always be included with the profile of analy
 Other usefull commands:
 - the command `-resume`if you want to re-run the pipeline and only execute the missing/changed steps from a previous run.
 - the `--dev` params allows you to redirect the results directory to results_dev
+### Starting from an aligned BAM
+
+Put the coordinate-sorted BAM in the sample sheet's `read1` column and its BAI in `read2`. The BAM must use the pipeline reference and its read group sample name must match the sample sheet ID.
+
+- `--bam_input_stage ready` (default) accepts a caller-ready BAM with the intended duplicate flags already set. Duplicate metrics from the original marking run are unavailable.
+- `--bam_input_stage tagged` starts before duplicate marking. With UMIs enabled, supply the original paired alignments with Sentieon-compatible `XR` tags.
+
+FASTQs with UMIs enabled use the two inline barcodes for duplicate marking. Manta uses an indexed copy of the marked or imported BAM with base qualities above Phred 70 capped at 70. CNVkit and GATK reference cohorts should use the same read preparation as the samples being called.

@@ -80,7 +80,7 @@ workflow LYMPH_GMS {
     CNV_CALLING ( 
         ch_mapped.bam_umi, 
         ch_vcf_anno.germline_variants,
-        ch_mapped.bam_dedup,
+        ch_mapped.bam_manta,
         gatk_ref
     )
     .set { ch_cnvcalled }

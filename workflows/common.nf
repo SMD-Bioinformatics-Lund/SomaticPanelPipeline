@@ -113,7 +113,7 @@ workflow SPP_COMMON {
         ch_mapped.bam_umi, 
         ch_vcf_anno.germline_variants,
         // CHECK_INPUT.out.meta,
-        ch_mapped.bam_dedup,
+        ch_mapped.bam_manta,
         gatk_ref
     )
     .set { ch_cnvcalled }
@@ -131,7 +131,7 @@ workflow SPP_COMMON {
     FUSIONS (
         ch_trim.fastq_trim,
         // CHECK_INPUT.out.meta,
-        ch_mapped.bam_dedup
+        ch_mapped.bam_manta
     )
     .set { ch_fusion }
     ch_versions = ch_versions.mix(ch_fusion.versions)

@@ -1,53 +1,3 @@
-process UMI_CONSENSUS {
-    label 'process_alot'
-    label 'scratch'
-    label 'stage'
-    tag "${meta.id}"
-
-    input:
-        tuple val(group), val(meta), file(r1), file(r2)
-
-    output:
-        tuple val(group), val(meta), file("consensus.fastq.gz"),    emit: consensus_fastq
-        tuple val(group), val(meta), file("noumi.sam"),             emit: noumi_sam
-        path "versions.yml",                                        emit: versions
-
-    when:
-        task.ext.when == null || task.ext.when
-
-    script:
-        def args    = task.ext.args     ?: ''                       
-        def args2   = task.ext.args2    ?: ''
-        def args3   = task.ext.args3    ?: ''
-        """
-        export skip_coord_end=true
-
-        sentieon umi extract $args $r1 $r2 \\
-        | sentieon bwa mem \\
-            -t ${task.cpus} \\
-            $args2 - \\
-        | tee -a noumi.sam \\
-        | sentieon umi consensus $args3 -o consensus.fastq.gz
-
-        cat <<-END_VERSIONS > versions.yml
-        "${task.process}":
-            sentieon: \$(echo \$(sentieon driver --version 2>&1) | sed -e "s/sentieon-genomics-//g")
-            bwa: \$(echo \$(sentieon bwa 2>&1) | sed 's/^.*Version: //; s/Contact:.*\$//')
-        END_VERSIONS
-        """
-
-    stub:
-        """
-        touch consensus.fastq.gz noumi.sam
-
-        cat <<-END_VERSIONS > versions.yml
-        "${task.process}":
-            sentieon: \$(echo \$(sentieon driver --version 2>&1) | sed -e "s/sentieon-genomics-//g")
-            bwa: \$(echo \$(sentieon bwa 2>&1) | sed 's/^.*Version: //; s/Contact:.*\$//')
-        END_VERSIONS
-        """
-}
-
 process BWA_UMI {
     label 'process_alot'
     label 'scratch'
@@ -55,7 +5,7 @@ process BWA_UMI {
     tag "${meta.id}"
 
     input:
-        tuple val(group), val(meta), file(consensus_fastq)
+        tuple val(group), val(meta), path(r1), path(r2)
 
     output:
         tuple val(group), val(meta), file("${out_umi}"), file("${out_umi}.bai"),    emit: bam_umi
@@ -76,14 +26,14 @@ process BWA_UMI {
             out_umi = meta.id+"."+meta.type+"."+submbp+".bwa.umi.sort.bam"
         }
 
+        def reads = params.umi ? '-' : "\"$r1\" \"$r2\""
+        def extract = params.umi ? "sentieon umi extract $args \"$r1\" \"$r2\" |" : ""
+
         """
-        sentieon bwa mem \\
-            -t ${task.cpus} \\
-            $args \\
-            ${consensus_fastq} \\
-        | sentieon util sort -i - \\
-            -o ${out_umi} \\
-            $args2
+        set -o pipefail
+        export skip_coord_end=true
+        $extract sentieon bwa mem -t ${task.cpus} $args2 $reads \\
+            | sentieon util sort --sam2bam -i - -o "${out_umi}"
 
         cat <<-END_VERSIONS > versions.yml
         "${task.process}":
@@ -108,61 +58,6 @@ process BWA_UMI {
         "${task.process}":
             sentieon: \$(echo \$(sentieon driver --version 2>&1) | sed -e "s/sentieon-genomics-//g")
             bwa: \$(echo \$(sentieon bwa 2>&1) | sed 's/^.*Version: //; s/Contact:.*\$//')
-        END_VERSIONS
-        """
-}
-
-process BWA_SORT {
-    label 'process_alot'
-    label 'scratch'
-    label 'stage'
-    tag "${meta.id}"
-
-    input:
-        tuple val(group), val(meta), file(sam)
-
-    output:
-        tuple val(group), val(meta), file("${out_bam}"), file("${out_bam}.bai"),    emit: sorted_bam
-        path "versions.yml",                                                        emit: versions
-
-    when:
-        task.ext.when == null || task.ext.when
-
-    script:
-        def args = task.ext.args ?: ''
-
-        out_bam = meta.id+"."+meta.type+".bwa.sort.bam"
-
-        if (meta.sub) {
-            submbp = params.sample_val / 1000000
-            submbp = submbp + "M"
-            out_bam = meta.id+"."+meta.type+"."+submbp+".bwa.sort.bam"
-        }
-
-        """
-        sentieon util sort -i ${sam} -o ${out_bam} $args
-
-        cat <<-END_VERSIONS > versions.yml
-        "${task.process}":
-            sentieon: \$(echo \$(sentieon driver --version 2>&1) | sed -e "s/sentieon-genomics-//g")
-        END_VERSIONS
-        """
-
-    stub:
-        out_bam = meta.id+"."+meta.type+".bwa.sort.bam"
-
-        if (meta.sub) {
-            submbp = params.sample_val / 1000000
-            submbp = submbp + "M"
-            out_bam = meta.id+"."+meta.type+"."+submbp+".bwa.sort.bam"
-        }
-
-        """
-        touch ${out_bam} ${out_bam}.bai
-
-        cat <<-END_VERSIONS > versions.yml
-        "${task.process}":
-            sentieon: \$(echo \$(sentieon driver --version 2>&1) | sed -e "s/sentieon-genomics-//g")
         END_VERSIONS
         """
 }
@@ -228,12 +123,12 @@ process MARKDUP {
         def args    = task.ext.args     ?: ""
         def prefix  = task.ext.prefix   ?: ""
 
-        out_bam = meta.id+"."+meta.type+".dedup.bam"
+        out_bam = meta.id+"."+meta.type+".dedup.bwa.umi.sort.bam"
 
         if (meta.sub) {
             submbp = params.sample_val / 1000000
             submbp = submbp + "M"
-            out_bam = meta.id+"."+meta.type+"."+submbp+".dedup.bam"
+            out_bam = meta.id+"."+meta.type+"."+submbp+".dedup.bwa.umi.sort.bam"
         }
         """
         sentieon driver -t ${task.cpus} -i $bam --algo Dedup $args --metrics ${prefix}dedup_metrics.txt $out_bam
@@ -247,12 +142,12 @@ process MARKDUP {
     stub:
         def prefix  = task.ext.prefix   ?: ""
 
-        out_bam = meta.id+"."+meta.type+".dedup.bam"
+        out_bam = meta.id+"."+meta.type+".dedup.bwa.umi.sort.bam"
 
         if (meta.sub) {
             submbp = params.sample_val / 1000000
             submbp = submbp + "M"
-            out_bam = meta.id+"."+meta.type+"."+submbp+".dedup.bam"
+            out_bam = meta.id+"."+meta.type+"."+submbp+".dedup.bwa.umi.sort.bam"
         }
         """
         touch ${out_bam} ${out_bam}.bai ${prefix}dedup_metrics.txt

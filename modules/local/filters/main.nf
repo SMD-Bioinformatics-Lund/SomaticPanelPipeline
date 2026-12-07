@@ -796,3 +796,50 @@ process POST_ANNOTATION_FILTERS {
         """
         
 }
+
+process CAP_PHRED_UMI_BAM {
+    label 'process_medium'
+    tag "${meta.id}"
+
+    input:
+        tuple val(group), val(meta), path(bam), path(bai)
+
+    output:
+        tuple val(group), val(meta), path("${out_bam}"), path("${out_bam}.bai"), emit: umi_capped
+        path "versions.yml", emit: versions
+
+    when:
+        task.ext.when == null || task.ext.when
+
+    script:
+        out_bam = "${meta.id}.${meta.type}.umi_capped.bam"
+
+        """
+        set -euo pipefail
+
+        samtools view -@ ${task.cpus} -h "${bam}" |
+            perl -F'\\t' -lane '
+                if (!/^@/ && \$F[10] ne "*") {
+                    \$F[10] =~ tr/h-\\x7e/g/;
+                }
+                print join("\\t", @F);
+            ' |
+            samtools view -@ ${task.cpus} -b -o "${out_bam}" -
+
+        samtools quickcheck -v "${out_bam}"
+        samtools index -@ ${task.cpus} "${out_bam}"
+
+        cat <<-END_VERSIONS > versions.yml
+        "${task.process}":
+            samtools: \$(samtools --version | sed -n '1s/^samtools //p')
+        END_VERSIONS
+        """
+
+    stub:
+        out_bam = "${meta.id}.${meta.type}.umi_capped.bam"
+
+        """
+        touch "${out_bam}"
+        touch "${out_bam}.bai" versions.yml
+        """
+}

@@ -1,44 +1,56 @@
 #!/usr/bin/env nextflow
 
-include { UMI_CONSENSUS          } from '../../modules/local/sentieon/main'
-include { BWA_UMI                } from '../../modules/local/sentieon/main'
-include { BWA_SORT               } from '../../modules/local/sentieon/main'
-include { LOCUS_COLLECTOR        } from '../../modules/local/sentieon/main'
-include { MARKDUP                } from '../../modules/local/sentieon/main'
-include { BQSR_UMI               } from '../../modules/local/sentieon/main'
-
+include { BWA_UMI } from '../../modules/local/sentieon/main'
+include { LOCUS_COLLECTOR } from '../../modules/local/sentieon/main'
+include { MARKDUP } from '../../modules/local/sentieon/main'
+include { BQSR_UMI } from '../../modules/local/sentieon/main'
+include { CAP_PHRED_UMI_BAM } from '../../modules/local/filters/main'
 
 workflow ALIGN_SENTIEON {
     take:
-        fastq_input         // channel: [mandatory] [ val(group), val(meta), [ reads ] ]
-        alt_bam_path        // channel: [optional]  [ val(group), val(meta), file(bam), file(bai) ]
-        meta                // channel: [mandatory] [ val(group), val(meta) ]
+        fastq_input         // [group, meta, r1, r2]
+        alt_bam_path        // [group, meta, bam, bai]
+        meta                // [group, meta]
 
     main:
-        ch_versions = Channel.empty()
+        def bamStage = params.bam_input_stage
+        if (!(bamStage in ['ready', 'tagged'])) {
+            error "bam_input_stage must be 'ready' or 'tagged'"
+        }
 
-        UMI_CONSENSUS ( fastq_input )
-        ch_versions = ch_versions.mix(UMI_CONSENSUS.out.versions)
+        BWA_UMI(fastq_input)
+        def aligned = BWA_UMI.out.bam_umi
+        if (bamStage == 'tagged') {
+            aligned = aligned.mix(alt_bam_path)
+        }
 
-        BWA_UMI ( UMI_CONSENSUS.out.consensus_fastq )
-        ch_versions = ch_versions.mix(BWA_UMI.out.versions)
+        LOCUS_COLLECTOR(aligned)
+        MARKDUP(LOCUS_COLLECTOR.out.score)
 
-        BWA_SORT ( UMI_CONSENSUS.out.noumi_sam )
-        ch_versions = ch_versions.mix(BWA_SORT.out.versions)
+        def marked = MARKDUP.out.dedup_bam
+        def metrics = MARKDUP.out.metrics
+        if (bamStage == 'ready') {
+            marked = marked.mix(alt_bam_path)
+            // The input BAM has no Sentieon duplicate metrics file to pass to QC.
+            metrics = metrics.mix(alt_bam_path.map { group, sample_meta, bam, bai ->
+                tuple(group, sample_meta, file("${projectDir}/resources/imported_bam/dedup_metrics.txt"))
+            })
+        }
 
-        LOCUS_COLLECTOR ( BWA_SORT.out.sorted_bam )
-        ch_versions = ch_versions.mix(LOCUS_COLLECTOR.out.versions)
+        BQSR_UMI(marked)
+        CAP_PHRED_UMI_BAM(marked)
 
-        MARKDUP ( LOCUS_COLLECTOR.out.score )
-        ch_versions = ch_versions.mix(MARKDUP.out.versions)
-
-        BQSR_UMI ( BWA_UMI.out.bam_umi.mix(alt_bam_path) )
-        ch_versions = ch_versions.mix(BQSR_UMI.out.versions)
+        ch_versions = BWA_UMI.out.versions.mix(
+            LOCUS_COLLECTOR.out.versions,
+            MARKDUP.out.versions,
+            BQSR_UMI.out.versions,
+            CAP_PHRED_UMI_BAM.out.versions
+        )
 
     emit:
-        bam_dedup               =   MARKDUP.out.dedup_bam                   // channel: [ val(group), val(meta), file(bam), file(bai) ]
-        bam_umi                 =   BQSR_UMI.out.bam_bqsr                   // channel: [ val(group), val(meta), file(bam), file(bai), file(bqsr.table) ]
-        dedup_metrics           =   MARKDUP.out.metrics                     // channel: [ val(group), val(meta), file(dedup_metrics) ]
-        versions                =   ch_versions                             // channel: [ file(versions) ]
-        
+        bam_dedup     = marked
+        bam_manta     = CAP_PHRED_UMI_BAM.out.umi_capped
+        bam_umi       = BQSR_UMI.out.bam_bqsr
+        dedup_metrics = metrics
+        versions      = ch_versions
 }
