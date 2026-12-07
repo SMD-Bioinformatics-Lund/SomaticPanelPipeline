@@ -278,13 +278,15 @@ process TNSCOPE {
         def args    = task.ext.args     ?: ''
         def args2   = task.ext.args2    ?: ''
 
+        def recalibration = { index -> params.tnscope_bqsr ? "-q ${bqsr[index]}" : '' }
+
         if( meta.id.size() >= 2 ) {
             tumor_idx = meta.type.findIndexOf{ it == 'tumor' || it == 'T' }
             normal_idx = meta.type.findIndexOf{ it == 'normal' || it == 'N' }
             """
             sentieon driver -t ${task.cpus} $args \\
-                -i ${bams[tumor_idx]} -q ${bqsr[tumor_idx]} \\
-                -i ${bams[normal_idx]} -q ${bqsr[normal_idx]} \\
+                -i ${bams[tumor_idx]} ${recalibration(tumor_idx)} \\
+                -i ${bams[normal_idx]} ${recalibration(normal_idx)} \\
                 --interval $bed --algo TNscope \\
                 --tumor_sample ${meta.id[tumor_idx]} --normal_sample ${meta.id[normal_idx]} \\
                 $args2 \\
@@ -300,7 +302,7 @@ process TNSCOPE {
         else if( meta.id.size() == 1 ) {
             """
             sentieon driver -t ${task.cpus} $args \\
-                -i ${bams} -q ${bqsr} \\
+                -i ${bams[0]} ${recalibration(0)} \\
                 --interval $bed --algo TNscope \\
                 --tumor_sample ${meta.id[0]} \\
                 $args2 \\

@@ -78,3 +78,5 @@ Put the coordinate-sorted BAM in the sample sheet's `read1` column and its BAI i
 - `--bam_input_stage tagged` starts before duplicate marking. With UMIs enabled, supply the original paired alignments with Sentieon-compatible `XR` tags.
 
 FASTQs with UMIs enabled use the two inline barcodes for duplicate marking. Manta uses an indexed copy of the marked or imported BAM with base qualities above Phred 70 capped at 70. CNVkit and GATK reference cohorts should use the same read preparation as the samples being called.
+
+TNscope skips base quality score recalibration (BQSR) by default. Use `--tnscope_bqsr true` to apply the QualCal table during TNscope calling. DNAscope continues to use the table.
