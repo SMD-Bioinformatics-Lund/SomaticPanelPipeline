@@ -83,7 +83,7 @@ process LOCUS_COLLECTOR {
     script:
         def args = task.ext.args ?: ""
         """
-        sentieon driver -t ${task.cpus} -i $bam --algo LocusCollector $args
+        sentieon driver -t ${task.cpus} -i $bam --algo LocusCollector $args score.gz
 
         cat <<-END_VERSIONS > versions.yml
         "${task.process}":
