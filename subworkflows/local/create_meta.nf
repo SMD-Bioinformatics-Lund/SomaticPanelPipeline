@@ -1,7 +1,8 @@
 #!/usr/bin/env nextflow
 
 // might need to add a check to csv? //
-include { CSV_CHECK      } from '../../modules/local/check_input/main'
+include { CSV_CHECK } from '../../modules/local/check_input/main'
+include { UNSPRING  } from '../../modules/local/check_input/main'
 
 workflow CHECK_INPUT {
     take:
@@ -31,17 +32,35 @@ workflow CHECK_INPUT {
             }
 
         // FASTQ
-        fastq = reads.filter { group, meta, r1, r2 ->
+        fastq_input = reads.filter { group, meta, r1, r2 ->
             def read1 = r1.toString()
             def read2 = r2.toString()
+            if (!read1 || !read2) return false
             (read1.endsWith("fastq.gz") || read1.endsWith("fq.gz")) &&
             (read2.endsWith("fastq.gz") || read2.endsWith("fq.gz"))
         }
+
+        // SPRING archive
+        spring = reads
+            .filter { group, meta, r1, r2 ->
+                def read1 = r1.toString()
+                def read2 = r2.toString()
+                read1.endsWith(".spring") || read2.endsWith(".spring")
+            }
+            .map { group, meta, r1, r2 ->
+                def spring = r1.toString().endsWith(".spring") ? r1 : r2
+                tuple( group, meta, spring )
+            }
+
+        UNSPRING ( spring )
+
+        fastq = fastq_input.mix( UNSPRING.out.fastq )
 
         // BAM + BAI
         bam = reads.filter { group, meta, r1, r2 ->
             def read1 = r1.toString()
             def read2 = r2.toString()
+            if (!read1 || !read2) return false
             read1.endsWith("bam") && (read2.endsWith("bai") || read2.endsWith("bam.bai"))
         }
 
@@ -92,7 +111,7 @@ def create_fastq_channel(LinkedHashMap row) {
     meta.sub = sub
 	// add path(s) of the fastq file(s) to the meta map
 	def fastq_meta = []
-	fastq_meta = [row.group, meta, file(row.read1), file(row.read2) ]
+	fastq_meta = [row.group, meta, create_input_file(row.read1), create_input_file(row.read2) ]
 
 	return fastq_meta
 }
@@ -111,4 +130,9 @@ def normalize_purity(purity) {
     } catch (NumberFormatException exception) {
         error "Purity must be numeric or empty: ${value}"
     }
+}
+
+def create_input_file(value) {
+    def path = value?.toString()?.trim()
+    return path ? file(path) : ''
 }
