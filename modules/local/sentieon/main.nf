@@ -281,7 +281,7 @@ process TNSCOPE {
         def recalibration = { index -> params.tnscope_bqsr ? "-q ${bqsr[index]}" : '' }
         def merge_mnp = """
             sentieon pyexec /opt/sentieon-scripts/merge_mnp/merge_mnp.py "tnscope_${bed}.vcf.raw" "${params.genome_file}" > "tnscope_${bed}.vcf.raw.merged"
-            awk -F '\\t' '/^#/ || \$7 !~ /(^|;)MERGED(;|$)/' "tnscope_${bed}.vcf.raw.merged" > "tnscope_${bed}.vcf.raw.merged.clean"
+            awk -F '\\t' '/^#/ || index(";" \$7 ";", ";MERGED;") == 0' "tnscope_${bed}.vcf.raw.merged" > "tnscope_${bed}.vcf.raw.merged.clean"
         """
 
         if( meta.id.size() >= 2 ) {
