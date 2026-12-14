@@ -32,8 +32,6 @@ filter_purecn_loh_output.py \
     --snp_threshold <snp_threshold>
 """
 import argparse
-
-import numpy as np
 import pandas as pd
 
 LOH_REQUIRED_COLS = ["start", "end", "type", "C", "M", "num.snps", "M.flagged",
@@ -173,7 +171,7 @@ def main():
     out["purity_purecn"] = purity_info["purity"]
     out["purity_warning"] = warning
     out["purecn_flag"] = purity_info["purecn_flag"]
-    out["loh_class"] = np.where(major_cn == 2, "CN-LOH", "LOH")
+    out["loh_class"] = (major_cn == 2).map({True: "CN-LOH", False: "LOH"})
 
     out.to_csv(args.output_loh, sep="\t", index=False, na_rep="NA")
 
