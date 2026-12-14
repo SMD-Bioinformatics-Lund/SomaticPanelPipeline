@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Convert filtered PureCN CN-LOH / LOH calls into a Gens TSV track.
+make_gens_loh_track.py converts filtered PureCN CN-LOH / LOH calls into a Gens TSV track.
 
 Input : <sample>_purecn_loh_filtered.tsv
 Output: <sample>.gens_track.loh.tsv
@@ -35,8 +35,6 @@ GENS_COLORS = {
 }
 
 COMMENT_COLUMNS = {
-    "C": "C",
-    "M": "M",
     "snp_per_mb": "snp_per_mb",
     "failed_modelling": "failed_modelling",
     "perc_contamination": "perc_contamination",
@@ -44,7 +42,7 @@ COMMENT_COLUMNS = {
     "purity": "purity_purecn",
     "purity_warning": "purity_warning",
     "purecn_flag": "purecn_flag",
-    "delta_maf (should be < 0.05-0.06)": "delta_maf",
+    "delta_maf": "delta_maf",
 }
 
 
@@ -108,6 +106,7 @@ def format_comments(row, size_loh_mb):
 
     for label, column in COMMENT_COLUMNS.items():
         values.append(f"{label}={row[column]}")
+    values.append(f"delta_maf={row['delta_maf']} (should be < 0.05-0.06)")
 
     return "; ".join(values)
 
@@ -157,6 +156,15 @@ def read_calls(path):
 
             # Calculate size using original 1-based inclusive coordinates
             size_loh_mb = (original_end - original_start + 1) / 1_000_000
+
+            # PureCN joins its flags with ";", which collides with the comments separator
+            row["purecn_flag"] = row["purecn_flag"].strip().replace(";", " | ")
+
+            # Explain the GoF threshold only when PureCN raised a GoF flag
+            if "GOF" in purecn_flag.upper():
+                purecn_flag += " (GoF expected > 80%)"
+
+            row["purecn_flag"] = purecn_flag
 
             comments = format_comments(row, size_loh_mb)
 
