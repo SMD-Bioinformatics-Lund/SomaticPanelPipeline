@@ -28,6 +28,9 @@ Include Comments with:
 
 import argparse
 import csv
+import math
+import sys
+
 
 GENS_COLORS = {
     "CN-LOH": "rgb(127,0,255)",
@@ -62,21 +65,14 @@ def parse_args():
     )
     return parser.parse_args()
 
-# coordinates from PureCN can be non-integer (e.g. 1.0), so we need to convert to int
-def to_int(value, column, row_no):
-    try:
-        number = float(value)
-    except (ValueError, TypeError) as err:
-        raise ValueError(
-            f"Non-numeric {column!r} on row {row_no}: {value!r}"
-        ) from err
-
+def to_bed_int(value, column, row_no):
+    """Convert a PureCN coordinate to an integer, rounding half-values to nearest.
+    Warn once per fractional value so the rounding is visible in the log."""
+    number = float(value)
+    rounded = math.floor(number + 0.5)   # round half up, avoids Python's banker's rounding
     if not number.is_integer():
-        raise ValueError(
-            f"Non-integer {column!r} on row {row_no}: {value!r}"
-        )
-
-    return int(number)
+        print(f"NOTE: row {row_no} {column} {number} rounded to {rounded}", file=sys.stderr)
+    return rounded
 
 
 def chrom_sort_key(chrom):
@@ -144,8 +140,8 @@ def read_calls(path):
             original_end = float(row["end"])
 
             # Convert start to 0-based BED coordinate and integers
-            start = to_int(row["start"], "start", row_no) - 1 # make it 0-based
-            end = to_int(row["end"], "end", row_no)
+            start = to_bed_int(row["start"], "start", row_no) - 1   # 0-based BED start
+            end = to_bed_int(row["end"], "end", row_no)
 
             if original_start < 1 or original_end < original_start:
                 raise ValueError(
