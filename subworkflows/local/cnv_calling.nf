@@ -92,7 +92,7 @@ workflow CNV_CALLING {
         normal_vcf  =   JOIN_NORMAL.out.merged_vcf      // channel: [ val(group), val(meta), file(normal.merged.vcf) ]
         gens        =   CNVKIT.out.gens                 // channel: [ val(group), val(meta), file(gens) ]
         gens_v4     =   CNVKIT.out.gens_v4              // channel: [ val(group), val(meta), file(gens_v4) ]
-        loh_track   =   PURECN.out.ch_loh_gens_track    // channel: [ val(group), val(meta), file(gens_track.loh.tsv) ]
+        loh_track   =   PURECN.out.gens_loh_track       // channel: [ val(group), val(meta), file(gens_track.loh.tsv) ]
         versions    =   ch_versions                     // channel: [ file(versions) ]
 
 }
