@@ -35,3 +35,4 @@ bin/python_migrations/
 __pycache__
 .internal/
 configs/nextflow.test.config
+bin/cnloh_visualization_and_extractSNP.py
