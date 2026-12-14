@@ -140,7 +140,8 @@ workflow SPP_COMMON {
         // CHECK_INPUT.out.meta,
         ch_cnvcalled.cnvkit_hrd,
         ch_mapped.bam_umi, 
-        ch_mapped.bam_dedup
+        ch_mapped.bam_dedup,
+        ch_vcf_anno.finished_vcf
     )
     .set { ch_bio }
     ch_versions = ch_versions.mix(ch_bio.versions)
