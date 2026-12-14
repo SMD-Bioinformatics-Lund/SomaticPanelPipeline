@@ -42,7 +42,6 @@ COMMENT_COLUMNS = {
     "purity": "purity_purecn",
     "purity_warning": "purity_warning",
     "purecn_flag": "purecn_flag",
-    "delta_maf": "delta_maf",
 }
 
 
@@ -145,8 +144,8 @@ def read_calls(path):
             original_end = float(row["end"])
 
             # Convert start to 0-based BED coordinate and integers
-            start = int(original_start) - 1
-            end = int(original_end)
+            start = to_int(row["start"], "start", row_no) - 1 # make it 0-based
+            end = to_int(row["end"], "end", row_no)
 
             if original_start < 1 or original_end < original_start:
                 raise ValueError(
@@ -154,11 +153,11 @@ def read_calls(path):
                     f"{chrom}:{original_start}-{end}"
                 )
 
-            # Calculate size using original 1-based inclusive coordinates
-            size_loh_mb = (original_end - original_start + 1) / 1_000_000
+            # Calculate size (start is 0-based)
+            size_loh_mb = (end - start) / 1_000_000
 
             # PureCN joins its flags with ";", which collides with the comments separator
-            row["purecn_flag"] = row["purecn_flag"].strip().replace(";", " | ")
+            purecn_flag = row["purecn_flag"].strip().replace(";", " | ")
 
             # Explain the GoF threshold only when PureCN raised a GoF flag
             if "GOF" in purecn_flag.upper():
