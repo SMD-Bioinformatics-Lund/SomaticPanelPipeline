@@ -14,10 +14,7 @@ workflow PURECN {
 
     main:
         ch_versions = Channel.empty()
-        ch_loh_json_panel = Channel.empty()
-        // ch_purecn_cnloh_snp = Channel.empty()
-        // ch_purecn_cnloh_gens = Channel.empty()
-        // ch_purecn_cnloh_baf_plot = Channel.empty()
+        ch_loh_gens_panel = Channel.empty()
 
         if (params.purecn) {
             PURECN_FORMAT_VCF ( vcf_marked_germlines )
@@ -49,14 +46,13 @@ workflow PURECN {
 
             PURECN_TO_GENS ( PURECN_LOH_EXTRACT.out.purecn_loh_tsv )
             ch_versions = ch_versions.mix(PURECN_TO_GENS.out.versions)
-            
-
+            ch_loh_gens_panel = ch_loh_gens_panel.mix(PURECN_TO_GENS.out.gens_loh_track)
 
         }
 
     
     emit:
-        
-        versions                   = ch_versions
+        gens_loh_track              = ch_loh_gens_panel
+        versions                    = ch_versions
 
 }
