@@ -30,7 +30,7 @@ For POP_AF:
 -If conflicting values are found, the script stops with an error
 
 Usage:
-format_vcf_for_purecn_AD_POPAF.py --input <markgerm.vcf> --output <purecn.vcf>
+format_vcf_for_purecn.py --input <markgerm.vcf> --output <purecn.vcf>
 
 """
 import argparse

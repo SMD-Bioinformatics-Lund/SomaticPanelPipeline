@@ -6,15 +6,39 @@ Description: this script uses as inputs:
 - PureCN purity csv file (to collect purity estimate)
 - PureCN loh_file (all LOH calls from PureCN)
  and discards irrelevant CNV calls.
-Delta MAF (minor allele frequency) between the modelled and the observed value is calculated, as well as the number of SNPs per Mb. 
-One output is generated, containing the filtered LOH calls with informative SNPs, M.flagged == FALSE and type with no empty or NA values, 
-as well as the calculated delta MAF and SNPs per Mb, the purity estimate and a warning if the purity estimate is unreliable.
+Delta MAF (minor allele frequency) between the modelled and the observed value is calculated, 
+as well as the number of SNPs per Mb. 
+
+Calls are kept if they:
+  - have a non-empty / non-NA type, M.flagged == FALSE, observed MAF available
+  - have >= snp_threshold supporting SNPs
+  - are candidate CN-LOH / LOH events: numeric C and M, M == 0 and C >= 2
+
+Additionally, for each retained call is added:
+- calculated delta MAF 
+- SNPs per Mb
+- failed modelling flag
+- contamination value from PureCN
+- ploidy estimate from PureCN
+- purity estimate from PureCN
+the purity estimate and a warning if the purity estimate is unreliable are added to the final output table.
 
 Usage:
-filter_purecn_loh_output.py -l <log_file> -p <purity_file> -i <loh_file> -o <output_file>
-
+filter_purecn_loh_output.py \
+    --log_file <log_file> \
+    --purity_file <purity_file> \
+    --loh_file <loh_file> \
+    --output_loh <output_filtered_loh.csv> \
+    --snp_threshold <snp_threshold>
 """
 import argparse
+
+import numpy as np
+import pandas as pd
+
+LOH_REQUIRED_COLS = ["start", "end", "type", "C", "M", "num.snps", "M.flagged",
+                     "maf.expected", "maf.observed"]
+PURITY_REQUIRED_COLS = ["Purity", "Ploidy", "Contamination", "Failed", "Comment"]
 
 def parse_args():
     parser = argparse.ArgumentParser(
@@ -44,10 +68,12 @@ def parse_args():
 
     parser.add_argument(
         '-o',
-        '--output_file',
-        help='_loh_filtered.tsv containing LOH calls with informative SNPs, M.flagged == FALSE and type with no empty or NA values',
+        '--output_loh',
+        help='_loh_filtered.tsv containing candidate CN-LOH/LOH calls (M == 0, C >= 2) '
+         'with informative SNPs, M.flagged == FALSE and type with no empty or NA values',
         required=True
     )
+
 
     parser.add_argument(
     '--snp_threshold',
@@ -58,62 +84,100 @@ def parse_args():
 
     return parser.parse_args()
 
-def main():
+def check_columns(df, required, filename):
+    missing = [col for col in required if col not in df.columns]
+    if missing:
+        raise ValueError(f"Missing expected column(s) in {filename}: {missing}")
 
-    args = parse_args()
-    
-    # Check PureCN warning in the log file
-    warning = "."
-    with open(args.log_file, "r") as log_input:
+def read_log_warning(log_file):
+    """Return 'unreliable' if PureCN flagged the purity estimate, else '.'"""
+    with open(log_file, "r") as log_input:
         for line in log_input:
             if "No copy number alterations found, purity estimate unreliable." in line:
                 print(f"From PureCN log: {line.strip()}")
-                warning = "unreliable"
-                break    
-    
-    # get estimated purity by PureCN in the csv sample output file
-    purity = "."
-    with open(args.purity_file, "r") as purity_input:
-        lines = purity_input.readlines()
-        for line in lines:
-            if line.startswith("Sampleid"):
-                continue
-            if not line.startswith("Sampleid"):
-                field = line.split(",")
-                purity = field[1].strip()
+                return "unreliable"
+    return "."
 
-    # Filter LOH calls from the sample_loh.csv output file
-    with open(args.loh_file, "r") as loh_input, open(args.output_file, "w") as loh_filt:
-        lines = loh_input.readlines()
-        for line in lines:
-            if line.startswith("Sampleid"):
-                loh_filt.write(line.strip() + ",delta_maf,snp_per_mb,purity_purecn,purity_warning\n")
-            if not line.startswith("Sampleid"):
-                field = line.split(",")
-                start = field[2].strip()
-                end = field[3].strip()
-                loh_type = field[7].strip()
-                snps = field[10].strip()
-                minor_flag = field[11].strip()
-                maf_exp = field[12].strip()
-                maf_obs = field[13].strip()
+def read_purity_info(purity_file):
+    """Return a dict with purity, ploidy, contamination (%), failed_modelling and purecn_flag.
+    Empty / NA values are returned as '.'."""
+    df = pd.read_csv(purity_file, dtype=str, keep_default_na=False)
+    check_columns(df, PURITY_REQUIRED_COLS, purity_file)
+    if df.empty:
+        raise ValueError(f"No sample row found in {purity_file}")
 
-                if maf_obs == "NA":
-                    continue
+    if len(df) != 1:
+        raise ValueError(f"Expected exactly one sample row in {purity_file}, found {len(df)}")
+    row = df.iloc[0]
 
-                # Calculate SNPs per Mb
-                snp_per_mb = round(float(snps) / ((float(end) - float(start)) / 1000000), 2)
+    def clean(value):
+        value = value.strip()
+        return "." if value in ("", "NA") else value
 
-                # Calculate delta MAF
-                if maf_exp == "NA":
-                    delta_maf = "NA"
+    info = {
+        "purity": clean(row["Purity"]),
+        "ploidy": clean(row["Ploidy"]),
+        "contamination": clean(row["Contamination"]),
+        "failed_modelling": clean(row["Failed"]),
+        "purecn_flag": clean(row["Comment"]),
+    }
 
-                else:
-                    delta_maf = round(abs(float(maf_exp) - float(maf_obs)), 3)
-                    
-                # Keep relevant LOH calls
-                if loh_type != "" and loh_type != "NA" and minor_flag == "FALSE" and int(snps) >= args.snp_threshold:
-                        loh_filt.write(line.strip() + f",{delta_maf},{snp_per_mb},{purity},{warning}\n")
+    if info["ploidy"] != ".":
+        info["ploidy"] = str(round(float(info["ploidy"]), 2))
+    if info["contamination"] != ".":
+        info["contamination"] = str(round(float(info["contamination"]) * 100, 2))
+
+    return info
+
+
+def main():
+
+    args = parse_args()
+
+    warning = read_log_warning(args.log_file)
+    purity_info = read_purity_info(args.purity_file)
+
+    loh = pd.read_csv(args.loh_file, dtype=str, keep_default_na=False)
+    check_columns(loh, LOH_REQUIRED_COLS, args.loh_file)
+    original_columns = list(loh.columns)
+
+    start = pd.to_numeric(loh["start"], errors="coerce")
+    end = pd.to_numeric(loh["end"], errors="coerce")
+    snps = pd.to_numeric(loh["num.snps"], errors="coerce")
+    major_cn = pd.to_numeric(loh["C"], errors="coerce")   # NA / empty -> NaN
+    minor_cn = pd.to_numeric(loh["M"], errors="coerce")
+    maf_exp = pd.to_numeric(loh["maf.expected"], errors="coerce")
+    maf_obs = pd.to_numeric(loh["maf.observed"], errors="coerce")
+
+    keep = (
+        maf_obs.notna()
+        & ~loh["type"].str.strip().isin(["", "NA"]) # ~ is the pandas NOT operator
+        & (loh["M.flagged"].str.strip() == "FALSE")
+        & (snps >= args.snp_threshold)
+        # candidate CN-LOH / LOH: valid C and M, M == 0 and C >= 2
+        & major_cn.notna()
+        & minor_cn.notna()
+        & (minor_cn == 0)
+        & (major_cn >= 2)
+    )
+
+    out = loh.loc[keep, original_columns].copy()
+    start, end, snps = start[keep], end[keep], snps[keep]
+    maf_exp, maf_obs, major_cn = maf_exp[keep], maf_obs[keep], major_cn[keep]
+
+    out["delta_maf"] = (maf_exp - maf_obs).abs().round(3)          # NaN where maf.expected is NA
+    out["snp_per_mb"] = (snps / ((end - start) / 1e6)).round(2)
+    out["failed_modelling"] = purity_info["failed_modelling"]
+    out["perc_contamination"] = purity_info["contamination"]
+    out["ploidy_purecn"] = purity_info["ploidy"]
+    out["purity_purecn"] = purity_info["purity"]
+    out["purity_warning"] = warning
+    out["purecn_flag"] = purity_info["purecn_flag"]
+    out["loh_class"] = np.where(major_cn == 2, "CN-LOH", "LOH")
+
+    out.to_csv(args.output_loh, sep="\t", index=False, na_rep="NA")
+
 
 if __name__ == "__main__":
     main()
+

@@ -179,8 +179,8 @@ process PURECN_LOH_EXTRACT {
         tuple val(group), val(meta), path(purecn_log), path(purecn_purity), path(purecn_loh_raw_calls)
     
     output:
-        tuple val(group), val(meta), file("${meta.id}_purecn_loh_filtered.csv"),            emit: purecn_loh_filtered
-        path "versions.yml",                                                                emit: versions
+        tuple val(group), val(meta), file("*_purecn_loh_filtered.tsv"),            emit: purecn_loh_tsv
+        path "versions.yml",                                                       emit: versions
     
     when:
         task.ext.when == null || task.ext.when
@@ -189,11 +189,11 @@ process PURECN_LOH_EXTRACT {
         def snp_threshold = meta.id.size() >= 2 ? 10 : 10
         """
         filter_purecn_loh_output.py \\
-            -l ${purecn_log} \\
-            -p ${purecn_purity} \\
-            -i ${purecn_loh_raw_calls} \\
+            --log_file ${purecn_log} \\
+            --purity_file ${purecn_purity} \\
+            --loh_file ${purecn_loh_raw_calls} \\
             --snp_threshold ${snp_threshold} \\
-            -o ${meta.id}_purecn_loh_filtered.csv
+            --output_loh ${meta.id}_purecn_loh_filtered.tsv
 
         cat <<-END_VERSIONS > versions.yml
             "${task.process}":
@@ -203,7 +203,7 @@ process PURECN_LOH_EXTRACT {
 
     stub:
         """
-        printf "header\\nline\\n" > ${meta.id}_purecn_loh_filtered.csv
+        printf "header\\nline\\n" > ${meta.id}_purecn_loh_filtered.tsv
 
         cat <<-END_VERSIONS > versions.yml
         "${task.process}":
@@ -212,54 +212,42 @@ process PURECN_LOH_EXTRACT {
         """
 }
 
-// needs to be run only if purecn_loh_filtered is not empty
-process PURECN_CNLOH_GENS {
+PURECN_TO_GENS {
     label "process_single"
     tag "${meta.id}"
-    
-    input:
-        tuple val(group), val(meta), path(purecn_loh_filtered), path(purecn_snv_posteriors)
-    
-    output:
-        tuple val(group), val(meta), file("${meta.id}_informative_cnloh_snp.tsv"),                          emit: purecn_cnloh_snp
-        tuple val(group), val(meta), file("${meta.id}_purecn_cnloh_gens.tsv"),                              emit: purecn_cnloh_gens
-        tuple val(group), val(meta), file("${meta.id}_chr*_CNLOH_BAF.png"),                                 emit: purecn_cnloh_baf_plot, optional: true
-        tuple val(group), val(meta), file("${meta.id}_cnloh_coyote.json"),                                  emit: purecn_cnloh_coyote_json
-        path "versions.yml",                                                                                emit: versions
 
-    // checking the input contains data
+    input:
+        tuple val(group), val(meta), path(purecn_loh_filtered)
+
+    output:
+        tuple val(group), val(meta), path("${meta.id}.gens_track.loh.tsv"),  emit: gens_loh_track
+        path "versions.yml",                                                 emit: versions
+
     when:
         task.ext.when == null || task.ext.when
-    
-    script: // old name of the script: 8c_CNLOH_extract_infoSNP_make_GENSbed_plotVAF.py. Change it also in the description of the python script
+
+    script:
         """
-        cnloh_visualization_and_extractSNP.py \\
-            -i ${purecn_loh_filtered} \\
-            -i2 ${purecn_snv_posteriors} \\
-            --out_snp ${meta.id}_informative_cnloh_snp.tsv \\
-            --out_gens ${meta.id}_purecn_cnloh_gens.tsv \\
-            --out_coyote ${meta.id}_cnloh_coyote.json
- 
+        make_gens_loh_track.py \\
+            --loh_tsv ${purecn_loh_filtered} \\
+            --out ${meta.id}.gens_track.loh.tsv
+
         cat <<-END_VERSIONS > versions.yml
         "${task.process}":
-            python: \$(python --version | sed -e 's/Python //g')
+            python: \$(python3 --version 2>&1 | sed 's/Python //')
         END_VERSIONS
-
         """
 
     stub:
         """
-        touch ${meta.id}_informative_cnloh_snp.tsv
-        touch ${meta.id}_purecn_cnloh_gens.tsv
-        touch ${meta.id}_baf_purecn_cnlohseg.png
-        touch ${meta.id}_cnloh_coyote.json
+        touch ${meta.id}.gens_track.loh.tsv
 
         cat <<-END_VERSIONS > versions.yml
         "${task.process}":
-            python: \$(python --version | sed -e 's/Python //g')
+            python: \$(python3 --version 2>&1 | sed 's/Python //')
         END_VERSIONS
         """
-}
+}	
 
     
     

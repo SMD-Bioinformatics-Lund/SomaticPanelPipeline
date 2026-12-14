@@ -4,7 +4,8 @@ include { PURECN_FORMAT_VCF                         } from '../../modules/local/
 include { PURECN_COVERAGE                           } from '../../modules/local/purecn/main'
 include { PURECN_CALL                               } from '../../modules/local/purecn/main'
 include { PURECN_LOH_EXTRACT                        } from '../../modules/local/purecn/main'
-include { PURECN_CNLOH_GENS                         } from '../../modules/local/purecn/main'
+include { BEDTOOLS_INTERSECT as LOH_INTERSECT       } from '../../modules/local/bedtools/main'
+include { PURECN_TO_GENS                            } from '../../modules/local/purecn/main'
 
 workflow PURECN {
     take:
@@ -13,9 +14,10 @@ workflow PURECN {
 
     main:
         ch_versions = Channel.empty()
-        ch_purecn_cnloh_snp = Channel.empty()
-        ch_purecn_cnloh_gens = Channel.empty()
-        ch_purecn_cnloh_baf_plot = Channel.empty()
+        ch_loh_json_panel = Channel.empty()
+        // ch_purecn_cnloh_snp = Channel.empty()
+        // ch_purecn_cnloh_gens = Channel.empty()
+        // ch_purecn_cnloh_baf_plot = Channel.empty()
 
         if (params.purecn) {
             PURECN_FORMAT_VCF ( vcf_marked_germlines )
@@ -45,27 +47,16 @@ workflow PURECN {
             PURECN_LOH_EXTRACT ( ch_loh_extract_input )
             ch_versions = ch_versions.mix(PURECN_LOH_EXTRACT.out.versions)
 
-            ch_gens_input = PURECN_LOH_EXTRACT.out.purecn_loh_filtered
-                .join(PURECN_CALL.out.purecn_snv_posteriors, by:[0,1])
-                .filter { group, meta, loh_filtered, posteriors ->
-                    loh_filtered.countLines() > 1     // more than the header
-                }
-                // -> [group, meta, loh_filtered, posteriors]
+            PURECN_TO_GENS ( PURECN_LOH_EXTRACT.out.purecn_loh_tsv )
+            ch_versions = ch_versions.mix(PURECN_TO_GENS.out.versions)
+            
 
-            PURECN_CNLOH_GENS ( ch_gens_input)
-            ch_versions = ch_versions.mix(PURECN_CNLOH_GENS.out.versions)
-
-            ch_purecn_cnloh_snp = PURECN_CNLOH_GENS.out.purecn_cnloh_snp
-            ch_purecn_cnloh_gens = PURECN_CNLOH_GENS.out.purecn_cnloh_gens
-            ch_purecn_cnloh_baf_plot = PURECN_CNLOH_GENS.out.purecn_cnloh_baf_plot
 
         }
 
     
     emit:
-        purecn_cnloh_snp          = ch_purecn_cnloh_snp
-        purecn_cnloh_gens         = ch_purecn_cnloh_gens
-        purecn_cnloh_baf_plot     = ch_purecn_cnloh_baf_plot
-        versions                  = ch_versions
+        
+        versions                   = ch_versions
 
 }

@@ -5,12 +5,13 @@
 Description:
 This script extracts informative SNPs from a posterior file based on LOH (Loss of Heterozygosity) regions provided 
 in an input file (*_purecn_loh_filtered.csv).
+All events having a minor allele copy number of 0 are considered for extraction.
 These extracted SNPs are the ones used by PureCN for making LOH calls. 
-For each CN-LOH segment, a separate plot is generated showing the observed allele ratio (MAF, also called BAF) of the 
+For each LOH segment, a separate plot is generated showing the observed allele ratio (MAF, also called BAF) of the 
 informative SNPs located within that segment. 
-Each plot displays the corresponding genomic coordinates and highlights the CN-LOH region.
+Each plot displays the corresponding genomic coordinates and highlights the LOH region.
 
-The script also generates a tsv file for GENS import for these CN_LOH calls and Coyote json.
+The script also generates a tsv file for GENS import for these LOH calls and Coyote json.
 
 Inputs:
 1. --input_loh: A TSV file containing LOH calls with columns for chromosome, start, end, and LOH type.
@@ -63,7 +64,7 @@ def parse_args():
         '-o',
         '--out_snp',
         help='tsv file _informative_cnloh_snp.tsv containing the extracted informative SNPs used by PureCN for making LOH calls',
-        required=False
+        required=True
     )
 
     parser.add_argument(
@@ -77,7 +78,7 @@ def parse_args():
         '-o3',
         '--out_coyote',
         help='json file _cnloh_coyote.json for visualization of the Copy Neutral LOH events (CN-LOH) in Coyote',
-        required=False
+        required=True
     )
 
     return parser.parse_args()
@@ -100,7 +101,7 @@ def main():
         reader = csv.DictReader(loh_call)
         # write GENS header
         gens_tsv.write(
-            "chromosome\tstart\tend\tname\tcomments\tcolor\n"
+            "chromosome\tstart\tend\tname\tcolor\tcomments\n"
             )
         
         for row in reader:
@@ -108,6 +109,10 @@ def main():
             chrom = row["chr"].strip()
             start = float(row["start"])
             end = float(row["end"])
+            size = end - start + 1
+            arm = row["arm"].strip()
+            major_allele = row["C"].strip()
+            minor_allele = row["M"].strip()
             loh_type = row["type"].strip()
 
             snp = int(row["num.snps"])
@@ -117,42 +122,84 @@ def main():
             snp_per_mb = row["snp_per_mb"].strip()
             snp_per_mb = "NA" if snp_per_mb in ("", "NA", "NaN", "nan") else float(snp_per_mb)
 
-            # Purity is numeric 
-            purity = float(row["purity_purecn"])
+            # Modelling par PureCN received TRUE if the model fitting failed, otherwise FALSE
+            failed_modelling = row["failed_modelling"].strip()
+            
+            # contamination is numeric (percentage) if not (".")
+            contamination = row["perc_contamination"]
+            if contamination != ".":
+                contamination = float(contamination)
+            
+            # Ploidy is numeric if not (".")
+            ploidy = row["ploidy_purecn"]
+            if ploidy != ".":
+                ploidy = float(ploidy)
+            
+            # Purity is numeric if not (".")
+            purity = row["purity_purecn"]
+            if purity != ".":
+                purity = float(purity)
 
             # Purity warning is either "." or "unreliable"
             purity_warning = row["purity_warning"].strip()
 
+            # PureCN comments if the modelling failed or if not failed, gives warnings:
+            purecn_flag = row["purecn_flag"].strip()
+            
+            # Keep LOH when Minor allele is 0
+            if minor_allele != "0":
+                continue
+
             # Keep information for CN-LOH calls
             if "COPY-NEUTRAL LOH" in loh_type:
                 cnloh_regions.setdefault(chrom, []).append((start, end))
+                loh_type = "CN-LOH"
+
+            if "WHOLE ARM LOH" in loh_type:
+                cnloh_regions.setdefault(chrom, []).append((start, end))
+                loh_type = "LOH"
 
             # Information displayed by GENS
-                comments = (
-                    f"SNP: {snp};"
-                    f"BAFexpected - BAF observed: {delta_maf};"
-                    f"SNPs per Mb: {snp_per_mb};"
-                    f"Purity: {purity};"
-                    f"Purity accuracy warning: {purity_warning}"
-                )
-
-                # Write GENS TSV
-                gens_tsv.write(
-                    f"{chrom}\t"
-                    f"{start}\t"
-                    f"{end}\t"
-                    f"CN-LOH\t"
-                    f"{comments}\t"
-                    f"rgb(127,0,255)\n"
-                    )
+            comments = (
+                f"PurecN warning: {purecn_flag};"
+                f"Failed modelling: {failed_modelling};"
+                f"Contamination detected: {contamination};"
+                f"Ploidy: {ploidy};"
+                f"Purity: {purity};"
+                f"Purity accuracy warning: {purity_warning};"
+                f"major allele CN: {major_allele};"
+                f"minor allele CN: {minor_allele};"
+                f"Size of CN-LOH: {size};"
+                f"Chromosome arm: {arm};"
+                f"BAF modelled - BAF observed: {delta_maf};"
+                f"Nb of supporting SNP: {snp};"
+                f"SNPs per Mb: {snp_per_mb};"
+                f"GOF(Goodness of Fit for PureCN modelling) < 80% gets a warning."
+                f"Delta BAF should pay attention if > 0.05-0.06"
                 
-                # Add entry for the Coyote Json
-                coyote_json.append({
-                "chromosome": int(chrom) if chrom.isdigit() else chrom,
-                "start": int(start),
-                "end": int(end),
-                "name": "CN-LOH"
-            })
+            )
+
+            # Assign a different color to each LOH type (purple for CN-LOH, mustard yellow for LOH)
+            color = "rgb(127,0,255)" if loh_type == "CN-LOH" else "rgb(204,153,0)"
+
+            # Write GENS TSV
+            gens_tsv.write(
+                f"{chrom}\t"
+                f"{start}\t"
+                f"{end}\t"
+                f"{loh_type}\t"
+                f"{color}\t"
+                f"{comments}\n"
+                )
+                
+            # Add entry for the Coyote Json
+            coyote_json.append({
+            "chromosome": int(chrom) if chrom.isdigit() else chrom,
+            "start": int(start),
+            "end": int(end),
+            "name": loh_type
+            }
+            )
     # Write JSON file
     with open(args.out_coyote, "w") as json_file:
         json.dump(coyote_json, json_file, indent=2)
