@@ -46,13 +46,13 @@ workflow PURECN {
 
             PURECN_TO_GENS ( PURECN_LOH_EXTRACT.out.purecn_loh_tsv )
             ch_versions = ch_versions.mix(PURECN_TO_GENS.out.versions)
-            ch_loh_gens_track = ch_loh_gens_track.mix(PURECN_TO_GENS.out.gens_loh_track)
+            ch_loh_gens_track = PURECN_TO_GENS.out.gens_loh_track
 
         }
 
     
     emit:
-        gens_loh_track              = ch_loh_gens_ch_loh_gens_trackpanel
+        gens_loh_track              = ch_loh_gens_track
         versions                    = ch_versions
 
 }
