@@ -1,4 +1,3 @@
-
 #!/usr/bin/env python3
 """
 Convert filtered PureCN CN-LOH / LOH calls into a Gens TSV track.
