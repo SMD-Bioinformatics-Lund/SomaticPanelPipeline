@@ -212,7 +212,7 @@ process PURECN_LOH_EXTRACT {
         """
 }
 
-PURECN_TO_GENS {
+process PURECN_TO_GENS {
     label "process_single"
     tag "${meta.id}"
 
