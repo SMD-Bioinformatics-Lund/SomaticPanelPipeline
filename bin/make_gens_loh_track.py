@@ -101,7 +101,7 @@ def format_comments(row, size_loh_mb):
 
     for label, column in COMMENT_COLUMNS.items():
         values.append(f"{label}={row[column]}")
-    values.append(f"delta_maf={row['delta_maf']} (should be < 0.05-0.06)")
+    values.append(f"delta_maf={row['delta_maf']} (expected < 0.05-0.06)")
 
     return "; ".join(values)
 
