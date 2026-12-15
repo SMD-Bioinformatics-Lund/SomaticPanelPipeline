@@ -7,32 +7,29 @@ process TMB_EXTRACT_VARIANTS {
 
     output:
         tuple val(group), val(meta), file("*.final.filtered_${params.tmb_caller}.vcf"),   emit: vcf_extracted_variants
-        path "versions.yml",                                                                   emit: versions
+        path "versions.yml",                                                              emit: versions
 
     when:
         task.ext.when == null || task.ext.when
 
     script:
-        def args = task.ext.args ?: ''
-        def prefix = task.ext.prefix ?: "${group}"
         """
         awk -v pattern="${params.tmb_caller}" '/^#/ || $8 ~ "variant_callers=([^|;]*\\|)?" pattern "(\\|[^|;]*)?;"' "${vcf}" \
-            > "${prefix}.final.filtered_${params.tmb_caller}.vcf"
+            > "${group}.final.filtered_${params.tmb_caller}.vcf"
         
         cat <<-END_VERSIONS > versions.yml
         "${task.process}":
-            awk -W version
+            awk: \$(awk -W version 2>&1 | head -n1)
         END_VERSIONS
         """
     
     stub:
-        def prefix = task.ext.prefix ?: "${group}"
         """
-        touch ${prefix}.final.filtered_${params.tmb_caller}.vcf
+        touch ${group}.final.filtered_${params.tmb_caller}.vcf
 
         cat <<-END_VERSIONS > versions.yml
         "${task.process}":
-            awk -W version
+            awk: \$(awk -W version 2>&1 | head -n1)
         END_VERSIONS
         """
 }
@@ -49,10 +46,9 @@ process TMB_FILTER_REGIONS {
         path "versions.yml",                                                                     emit: versions
     
     script:
-        def args = task.ext.args ?: ''
-        def prefix = task.ext.prefix ?: "${group}"
         """
-        bedtools intersect -header -u -a ${vcf_extracted_variants} -b ${params.tmb_regions} > ${prefix}.final.filtered_${params.tmb_caller}_coding.vcf
+        bedtools intersect -header -u -a ${vcf_extracted_variants} -b ${params.tmb_regions} \
+            > ${group}.final.filtered_${params.tmb_caller}_coding.vcf
         
         cat <<-END_VERSIONS > versions.yml
         "${task.process}":
@@ -62,7 +58,7 @@ process TMB_FILTER_REGIONS {
     stub:
         def prefix = task.ext.prefix ?: "${group}"
         """
-        touch ${prefix}.final.filtered_${params.tmb_caller}_coding.vcf
+        touch ${group}.final.filtered_${params.tmb_caller}_coding.vcf
 
         cat <<-END_VERSIONS > versions.yml
         "${task.process}":
@@ -88,7 +84,7 @@ process TMB_FILTER_VARIANTS {
         def prefix = task.ext.prefix ?: "${group}"
         """
         filter_VCF_preTMB.py \\
-            --vcf ${vcf_extracted_variants_pool1} \\
+            --vcf ${vcf_coding_regions} \\
             $args \\
             "${params.tmb_filters}" \\
             --out ${prefix}.final.filtered_${params.tmb_caller}_coding_filt.vcf
@@ -129,7 +125,7 @@ process TMB_CONVERT_VCF {
         def prefix    = task.ext.prefix ?: "${tumor_id}"
         """
         vcf_to_mutations.py \\
-            --vcf ${vcf_extracted_variants_pool1_filt} \\
+            --vcf ${vcf_coding_regions_filt} \\
             $args \\
             --sample ${tumor_id} \\
             --out ${prefix}_mut_aggr.full.txt
@@ -208,7 +204,7 @@ process TMB_CALCULATION {
         """
         fmiSGZ_v2.py \\
             ${mutations_for_tmb} \\
-            ${converted_cnvkit_segments} \\
+            ${cnvkit_segments_for_tmb} \\
             $args \\
             --out ${prefix}.tmb.txt
         
