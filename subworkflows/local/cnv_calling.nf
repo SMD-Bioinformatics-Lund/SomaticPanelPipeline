@@ -78,32 +78,55 @@ workflow CNV_CALLING {
         JOIN_TUMOR ( GATK_TUMOR_LABELLED.mix(MANTA_TUMOR_LABELLED, CNVKIT_TUMOR_LABELLED).groupTuple(by:[0,1]) )
         ch_versions = ch_versions.mix(JOIN_TUMOR.out.versions)
 
-                /////////////////////////// GENS YAML /////////////////////////////////////////////////
-        // One case YAML per group: tumor, plus normal when present. LOH track is added with the LOH branch.
-        ch_gens_files = CNVKIT.out.gens_baf.map { g, m, b, i -> tuple(g, m, 'baf', b) }
-            .mix(CNVKIT.out.gens_cov.map { g, m, c, i -> tuple(g, m, 'cov', c) })
-            .groupTuple(by: 0)
+               /////////////////////////// GENS YAML /////////////////////////////////////////////////
 
-        ch_gens_yaml_in = ch_gens_files.map { g, metas, kinds, files ->
-            def items  = [metas, kinds, files].transpose()
-            def pick   = { type, kind -> items.find { m, k, f -> m.type == type && k == kind }?.get(2) }
-            def tumor  = metas.find { it.type == 'T' }
-            if (!tumor) return null
-            def normal  = metas.find { it.type == 'N' }
-            def case_id = normal ? "${g}p" : g
+        // 1: pairing each sample's BAF file with its coverage file.
+        ch_gens_sample_files = CNVKIT.out.gens_baf
+            .join(CNVKIT.out.gens_cov, by: [0,1])
+            // -> [group, sample_meta, baf_file, baf_index, cov_file, cov_index]
 
-            tuple(g, case_id,
-                  tumor.id,
-                  pick('T', 'baf') ?: file('NO_FILE'),
-                  pick('T', 'cov') ?: file('NO_FILE'),
-                  file('NO_FILE'),                       // LOH track: wired in with the LOH branch
-                  normal ? normal.id : 'NONE',
-                  pick('N', 'baf') ?: file('NO_FILE'),
-                  pick('N', 'cov') ?: file('NO_FILE'))
-        }
-        .filter { it != null }
+        // 2: split the samples into tumor and normal and keep required files for the YAML.
+        ch_gens_tumor_files = ch_gens_sample_files
+            .filter { group, sample_meta, baf_file, baf_index, cov_file, cov_index ->
+                sample_meta.type == 'T'
+            }
+            .map { group, sample_meta, baf_file, baf_index, cov_file, cov_index ->
+                tuple(group, sample_meta, baf_file, cov_file)
+            }
 
-        GENS_YAML ( ch_gens_yaml_in )
+        ch_gens_normal_files = ch_gens_sample_files
+            .filter { group, sample_meta, baf_file, baf_index, cov_file, cov_index ->
+                sample_meta.type == 'N'
+            }
+            .map { group, sample_meta, baf_file, baf_index, cov_file, cov_index ->
+                tuple(group, sample_meta, baf_file, cov_file)
+            }
+
+        // 3: join per group (the normal is empty if tumor only)
+        ch_gens_case_files = ch_gens_tumor_files
+            .join(ch_gens_normal_files, by: 0, remainder: true)
+            // -> [group, tumor_meta, tumor_baf, tumor_cov, normal_meta, normal_baf, normal_cov]
+
+        // 4: build the GENS_YAML input, one tuple per case.
+        ch_gens_yaml_input = ch_gens_case_files
+            .filter { group, tumor_meta, tumor_baf, tumor_cov, normal_meta, normal_baf, normal_cov ->
+                tumor_meta != null    // a group without a tumor gets no YAML
+            }
+            .map { group, tumor_meta, tumor_baf, tumor_cov, normal_meta, normal_baf, normal_cov ->
+                def case_id = normal_meta ? "${group}p" : group
+
+                tuple(group,
+                      case_id,
+                      tumor_meta.id,
+                      tumor_baf,
+                      tumor_cov,
+                      file('NO_FILE'),                          // LOH track: added with the PureCN branch
+                      normal_meta ? normal_meta.id : 'NONE',
+                      normal_baf ?: file('NO_FILE'),
+                      normal_cov ?: file('NO_FILE'))
+            }
+
+        GENS_YAML ( ch_gens_yaml_input )
         ch_versions = ch_versions.mix(GENS_YAML.out.versions)
 
 
@@ -115,7 +138,7 @@ workflow CNV_CALLING {
         normal_vcf  =   JOIN_NORMAL.out.merged_vcf      // channel: [ val(group), val(meta), file(normal.merged.vcf) ]
         gens        =   CNVKIT.out.gens                 // channel: [ val(group), val(meta), file(gens) ]
         gens_v4     =   CNVKIT.out.gens_v4              // channel: [ val(group), val(meta), file(gens_v4) ]
-        gens_yaml   =   GENS_YAML.out.gens_yaml         // channel: [ val(group), path(case.gens_const.yaml) ]
+        gens_yaml   =   GENS_YAML.out.gens_yaml         // channel: [ val(group), path(case.gens_somatic.yaml) ]
         versions    =   ch_versions                     // channel: [ file(versions) ]
 
 }
