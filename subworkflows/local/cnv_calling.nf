@@ -7,6 +7,7 @@ include { SVDB_MERGE_PANEL as JOIN_TUMOR                            } from '../.
 include { SVDB_MERGE_PANEL as JOIN_NORMAL                           } from '../../modules/local/svdb/main'
 include { FILTER_MANTA as FILTER_MANTA_TUMOR                        } from '../../modules/local/filters/main'
 include { FILTER_MANTA as FILTER_MANTA_NORMAL                       } from '../../modules/local/filters/main'
+include { GENS_YAML                                                 } from '../../modules/local/gens/main'
 
 
 workflow CNV_CALLING {
@@ -77,6 +78,35 @@ workflow CNV_CALLING {
         JOIN_TUMOR ( GATK_TUMOR_LABELLED.mix(MANTA_TUMOR_LABELLED, CNVKIT_TUMOR_LABELLED).groupTuple(by:[0,1]) )
         ch_versions = ch_versions.mix(JOIN_TUMOR.out.versions)
 
+                /////////////////////////// GENS YAML /////////////////////////////////////////////////
+        // One case YAML per group: tumor, plus normal when present. LOH track is added with the LOH branch.
+        ch_gens_files = CNVKIT.out.gens_baf.map { g, m, b, i -> tuple(g, m, 'baf', b) }
+            .mix(CNVKIT.out.gens_cov.map { g, m, c, i -> tuple(g, m, 'cov', c) })
+            .groupTuple(by: 0)
+
+        ch_gens_yaml_in = ch_gens_files.map { g, metas, kinds, files ->
+            def items  = [metas, kinds, files].transpose()
+            def pick   = { type, kind -> items.find { m, k, f -> m.type == type && k == kind }?.get(2) }
+            def tumor  = metas.find { it.type == 'T' }
+            if (!tumor) return null
+            def normal  = metas.find { it.type == 'N' }
+            def case_id = normal ? "${g}p" : g
+
+            tuple(g, case_id,
+                  tumor.id,
+                  pick('T', 'baf') ?: file('NO_FILE'),
+                  pick('T', 'cov') ?: file('NO_FILE'),
+                  file('NO_FILE'),                       // LOH track: wired in with the LOH branch
+                  normal ? normal.id : 'NONE',
+                  pick('N', 'baf') ?: file('NO_FILE'),
+                  pick('N', 'cov') ?: file('NO_FILE'))
+        }
+        .filter { it != null }
+
+        GENS_YAML ( ch_gens_yaml_in )
+        ch_versions = ch_versions.mix(GENS_YAML.out.versions)
+
+
     emit:
         gatcov_plot =   GATK.out.gatcov_plot            // channel: [ val(group), val(meta), file(modeled.png) ]
         cnvkit_plot =   CNVKIT.out.plot                 // channel: [ val(group), val(meta), val(part), file(cnvkit_overview.png) ]
@@ -85,6 +115,7 @@ workflow CNV_CALLING {
         normal_vcf  =   JOIN_NORMAL.out.merged_vcf      // channel: [ val(group), val(meta), file(normal.merged.vcf) ]
         gens        =   CNVKIT.out.gens                 // channel: [ val(group), val(meta), file(gens) ]
         gens_v4     =   CNVKIT.out.gens_v4              // channel: [ val(group), val(meta), file(gens_v4) ]
+        gens_yaml   =   GENS_YAML.out.gens_yaml         // channel: [ val(group), path(case.gens_const.yaml) ]
         versions    =   ch_versions                     // channel: [ file(versions) ]
 
 }

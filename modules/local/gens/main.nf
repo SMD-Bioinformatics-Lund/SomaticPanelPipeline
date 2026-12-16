@@ -124,3 +124,51 @@ process WRITE_COMMANDS {
         END_VERSIONS
         """
 }
+
+process GENS_YAML {
+    label 'process_single'
+    tag "${group}"
+
+    input:
+        tuple val(group), val(case_id),
+              val(tumor_id), path(tumor_baf), path(tumor_cov), path(tumor_loh),
+              val(normal_id), path(normal_baf), path(normal_cov)
+
+    output:
+        tuple val(group), path("${case_id}.gens_somatic.yaml"), emit: gens_yaml
+        path "versions.yml",                                    emit: versions
+
+    when:
+        task.ext.when == null || task.ext.when
+
+    script:
+        def loh_arg    = tumor_loh.name != 'NO_FILE' ? "--tumor_loh ${tumor_loh}" : ''
+        def normal_arg = normal_id != 'NONE' ?
+            "--normal_id ${normal_id} --normal_baf ${normal_baf} --normal_cov ${normal_cov}" : ''
+        """
+        python3 ${projectDir}/bin/make_gens_yaml.py \\
+            --case_id ${case_id} \\
+            --gens_accessdir ${params.gens_accessdir} \\
+            --tumor_id ${tumor_id} \\
+            --tumor_baf ${tumor_baf} \\
+            --tumor_cov ${tumor_cov} \\
+            ${loh_arg} \\
+            ${normal_arg} \\
+            --out ${case_id}.gens_somatic.yaml
+
+        cat <<-END_VERSIONS > versions.yml
+        "${task.process}":
+            python: \$(python3 --version 2>&1 | sed 's/Python //')
+        END_VERSIONS
+        """
+
+    stub:
+        """
+        touch ${case_id}.gens_somatic.yaml
+
+        cat <<-END_VERSIONS > versions.yml
+        "${task.process}":
+            python: \$(python3 --version 2>&1 | sed 's/Python //')
+        END_VERSIONS
+        """
+}

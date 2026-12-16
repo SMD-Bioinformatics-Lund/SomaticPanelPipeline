@@ -12,7 +12,7 @@ include { CNVKIT_CALL as CNVKIT_CALL_TC                             } from '../.
 include { CNVKIT_EXPORT_VCF as CNVKIT_EXPORT_VCF_TC                 } from '../../modules/local/cnvkit/main'
 include { PREPARE_BED as GENS_PREPARE_BED                           } from '../../modules/local/gens/main'
 include { EXPAND_ALLELES as GENS_EXPAND_ALLELES                     } from '../../modules/local/gens/main'
-include { WRITE_COMMANDS as GENS_WRITE_COMMANDS                   } from '../../modules/local/gens/main'
+include { WRITE_COMMANDS as GENS_WRITE_COMMANDS                     } from '../../modules/local/gens/main'
 include { BEDTOOLS_SORT as GENS_BASE_SORT                          } from '../../modules/local/bedtools/main'
 include { BEDTOOLS_SORT as GENS_MERGED_SORT                        } from '../../modules/local/bedtools/main'
 include { BGZIP as GENS_PART_BGZIP                                 } from '../../modules/local/tabix/main'
@@ -216,5 +216,7 @@ workflow CNVKIT {
         tumor_vcf = cnvkit_vcf_tumor
         gens      = GENS_WRITE_COMMANDS.out.dbload
         gens_v4   = GENS_WRITE_COMMANDS.out.gens_v4
+        gens_baf  = ch_gens_baf      // channel: [ val(group), val(meta), file(baf.bed.gz), file(baf.bed.gz.tbi) ]
+        gens_cov  = ch_gens_cov      // channel: [ val(group), val(meta), file(cov.bed.gz), file(cov.bed.gz.tbi) ]
         versions  = ch_versions
 }
