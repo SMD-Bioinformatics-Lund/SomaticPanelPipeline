@@ -58,11 +58,6 @@ workflow BIOMARKERS {
             TMB_FILTER_VARIANTS.out.versions,
             TMB_CONVERT_VCF.out.versions)
 
-        ch_tmb_mut = TMB_CONVERT_VCF.out.mutations_for_tmb
-            .map { group, meta_v, f -> tuple(group, f) }
-        ch_tmb_seg = TMB_CONVERT_CNVKIT_SEGMENTS.out.cnvkit_segments_for_tmb
-            .map { group, meta_s, f -> tuple(group, f) }
-
         TMB_CALCULATION (
             TMB_CONVERT_VCF.out.mutations_for_tmb
                 .join(TMB_CONVERT_CNVKIT_SEGMENTS.out.cnvkit_segments_for_tmb, by: 0)
