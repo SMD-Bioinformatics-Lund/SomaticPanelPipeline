@@ -175,6 +175,11 @@ workflow CNVKIT {
                     part == "backbone" && !meta.purity
                 }
             )
+
+            cnvkit_full = CNVKIT_CALL.out.cnvkitsegment.filter { group, meta, part, cns ->
+                part == "full"
+            }
+
             cnvkit_vcf_tumor = CNVKIT_EXPORT_VCF.out.cnvkit_vcf.mix(CNVKIT_EXPORT_VCF_TC.out.cnvkit_vcf)
                 .filter { it -> it[2] == "full" && it[1].type == "T" }
                 .map { val -> tuple(val[0], val[1], val[3]) }
@@ -213,6 +218,7 @@ workflow CNVKIT {
     emit:
         plot      = cnvkitplot
         hrd       = cnvkit_hrd
+        full      = cnvkit_full
         tumor_vcf = cnvkit_vcf_tumor
         gens      = GENS_WRITE_COMMANDS.out.dbload
         gens_v4   = GENS_WRITE_COMMANDS.out.gens_v4

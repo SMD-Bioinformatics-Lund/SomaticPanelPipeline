@@ -81,6 +81,7 @@ workflow CNV_CALLING {
         gatcov_plot =   GATK.out.gatcov_plot            // channel: [ val(group), val(meta), file(modeled.png) ]
         cnvkit_plot =   CNVKIT.out.plot                 // channel: [ val(group), val(meta), val(part), file(cnvkit_overview.png) ]
         cnvkit_hrd  =   CNVKIT.out.hrd                  // channel: [ val(group), val(meta), val(part), file(call.cns) ]
+        cnvkit_full =   CNVKIT.out.full                 // channel: [ val(group), val(meta), val(part), file(call.cns) ]
         tumor_vcf   =   JOIN_TUMOR.out.merged_vcf       // channel: [ val(group), val(meta), file(tumor.merged.vcf) ]
         normal_vcf  =   JOIN_NORMAL.out.merged_vcf      // channel: [ val(group), val(meta), file(normal.merged.vcf) ]
         gens        =   CNVKIT.out.gens                 // channel: [ val(group), val(meta), file(gens) ]

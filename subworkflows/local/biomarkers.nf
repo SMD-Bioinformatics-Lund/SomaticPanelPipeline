@@ -42,36 +42,43 @@ workflow BIOMARKERS {
 
         // TMB //
         ch_tmb_cns = cnvkit_full
-            .filter { group, meta_tum, part, cns -> meta.type == "T" || meta.type == "tumor" }
-            .map    { group, meta_t, part, cns -> tuple(group, meta_t, cns, params.tmb_purity_default) }
+            .filter { group, meta, part, cns -> meta.type == "T" || meta.type == "tumor" }
+            .map    { group, meta, part, cns -> tuple(group, meta, cns) }
         
         TMB_CONVERT_CNVKIT_SEGMENTS ( ch_tmb_cns )
         ch_versions = ch_versions.mix(TMB_CONVERT_CNVKIT_SEGMENTS.out.versions)
 
         TMB_EXTRACT_VARIANTS ( finished_vcf )
         TMB_FILTER_REGIONS   ( TMB_EXTRACT_VARIANTS.out.vcf_extracted_variants )
-        TMB_FILTER_VARIANTS  ( TMB_FILTER_REGIONS.out.vcf_regions )
-        TMB_CONVERT_VCF      ( TMB_FILTER_VARIANTS.out.vcf_filtered )
+        TMB_FILTER_VARIANTS  ( TMB_FILTER_REGIONS.out.vcf_coding_regions )
+        TMB_CONVERT_VCF      ( TMB_FILTER_VARIANTS.out.vcf_coding_regions_filt )
         ch_versions = ch_versions.mix(
             TMB_EXTRACT_VARIANTS.out.versions,
             TMB_FILTER_REGIONS.out.versions,
             TMB_FILTER_VARIANTS.out.versions,
             TMB_CONVERT_VCF.out.versions)
 
-        ch_tmb_mut = TMB_CONVERT_VCF.out.mutations
+        ch_tmb_mut = TMB_CONVERT_VCF.out.mutations_for_tmb
             .map { group, meta_v, f -> tuple(group, f) }
-        ch_tmb_seg = TMB_CONVERT_CNVKIT_SEGMENTS.out.segments
+        ch_tmb_seg = TMB_CONVERT_CNVKIT_SEGMENTS.out.cnvkit_segments_for_tmb
             .map { group, meta_s, f -> tuple(group, f) }
 
-        TMB_CALCULATION ( ch_tmb_mut.join(ch_tmb_seg, by: [0]) )
+        TMB_CALCULATION (
+            TMB_CONVERT_VCF.out.mutations_for_tmb
+                .join(TMB_CONVERT_CNVKIT_SEGMENTS.out.cnvkit_segments_for_tmb, by: 0)
+                .map { group, meta, mut, meta_s, seg -> tuple(group, meta, mut, seg) }
+        )
         ch_versions = ch_versions.mix(TMB_CALCULATION.out.versions)
+
+        ch_tmb_json = TMB_CALCULATION.out.tmb_results
+            .map { group, meta, sgz, full, tmb -> tuple(group, tmb) }
 
         // combine biomarkers //
         BIOMARKERS_TO_JSON( 
             SCARHRD.out.scarHRD_score
                 .mix(MSISENSOR_PRO.out.msi_score,
                     MSISENSOR_MSI.out.msi_score_paired,
-                    TMB_CALCULATION.out.tmb_txt).groupTuple()
+                    ch_tmb_json).groupTuple()
         )
         ch_versions = ch_versions.mix(BIOMARKERS_TO_JSON.out.versions)
 

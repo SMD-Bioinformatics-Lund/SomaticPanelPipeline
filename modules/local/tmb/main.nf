@@ -14,8 +14,22 @@ process TMB_EXTRACT_VARIANTS {
 
     script:
         """
-        awk -v pattern="${params.tmb_caller}" '/^#/ || $8 ~ "variant_callers=([^|;]*\\|)?" pattern "(\\|[^|;]*)?;"' "${vcf}" \
-            > "${group}.final.filtered_${params.tmb_caller}.vcf"
+        awk -F'\t' -v OFS='\t' -v caller="${params.tmb_caller}" '
+            /^#/ { print; next }
+            {
+                n = split($8, info, ";")
+                for (i = 1; i <= n; i++) {
+                if (info[i] ~ /^variant_callers=/) {
+                    split(info[i], kv, "=")
+                    m = split(kv[2], callers, "|")
+                    for (j = 1; j <= m; j++) {
+                    if (callers[j] == caller) { print; break }
+                    }
+                    break
+                }
+                }
+            }' "${vcf}" > "${group}.final.filtered_${params.tmb_caller}.vcf"
+
         
         cat <<-END_VERSIONS > versions.yml
         "${task.process}":
@@ -86,7 +100,7 @@ process TMB_FILTER_VARIANTS {
         filter_VCF_preTMB.py \\
             --vcf ${vcf_coding_regions} \\
             $args \\
-            "${params.tmb_filters}" \\
+            --filters "${params.tmb_filters}" \\
             --out ${prefix}.final.filtered_${params.tmb_caller}_coding_filt.vcf
         
         cat <<-END_VERSIONS > versions.yml
@@ -154,7 +168,7 @@ process TMB_CONVERT_CNVKIT_SEGMENTS {
     tag "$group"
 
     input:
-        tuple val(group), val(meta), file(cnvkit_segments), file(mutations_for_tmb)
+        tuple val(group), val(meta), file(cnvkit_segments)
 
     output:
         tuple val(group), val(meta), file("*.cnvkit.cna.call.txt"),   emit: cnvkit_segments_for_tmb
@@ -206,7 +220,7 @@ process TMB_CALCULATION {
             ${mutations_for_tmb} \\
             ${cnvkit_segments_for_tmb} \\
             $args \\
-            --out ${prefix}.tmb.txt
+            -o ${prefix}.tmb.txt
         
         cat <<-END_VERSIONS > versions.yml
         "${task.process}":
