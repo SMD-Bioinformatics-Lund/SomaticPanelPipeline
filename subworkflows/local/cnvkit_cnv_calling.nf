@@ -86,6 +86,8 @@ workflow CNVKIT {
 
             cnvkitplot = CNVKIT_PLOT.out.cnvkitplot
             cnvkit_hrd = CNVKIT_CALL.out.cnvkitsegment
+            cnvkit_full = CNVKIT_CALL.out.cnvkitsegment   // full-genome call for TMB
+
             cnvkit_vcf_tumor = CNVKIT_EXPORT_VCF.out.cnvkit_vcf
                 .filter { it -> it[2] == "full" && it[1].type == "T" }
                 .map { val -> tuple(val[0], val[1], val[3]) }
